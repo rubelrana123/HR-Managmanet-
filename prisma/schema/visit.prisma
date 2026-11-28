@@ -1,0 +1,75 @@
+enum VisitStatus {
+  ONGOING
+  COMPLETED
+}
+
+// Field visit (reference "Log a visit"): an employee who is checked in goes out to a client
+// or site; they start the visit there (GPS) and end it when they leave (GPS).
+model FieldVisit {
+  id        String      @id @default(uuid(7))
+  visitDate DateTime    @db.Date // local work date (office time zone)
+  status    VisitStatus @default(ONGOING)
+
+  clientName String // client, site or place visited
+  purpose    String?
+  notes      String? // added when ending the visit
+
+  startedAt           DateTime
+  startLatitude       Float
+  startLongitude      Float
+  startAddress        String?
+  // distance from the nearest office zone when the visit started
+  startDistanceMeters Float?
+
+  endedAt         DateTime?
+  endLatitude     Float?
+  endLongitude    Float?
+  endAddress      String?
+  // true when the employee checked out without ending the visit
+  endedByCheckout Boolean   @default(false)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  companyId String
+  company   Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  employeeId String
+  employee   Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+
+  @@index([employeeId, startedAt])
+  @@index([companyId, visitDate])
+  @@index([employeeId, status])
+  @@map("field_visits")
+}
+
+// Visit application (reference LV-2): whole days away at a client / site, applied for in advance
+// and approved like leave. Approved days get attendance flag V instead of A.
+model VisitApplication {
+  id         String        @id @default(uuid(7))
+  serialNo   Int // per company, shown as VA-0001
+  fromDate   DateTime      @db.Date
+  toDate     DateTime      @db.Date
+  dayCount   Int // working days in the range (weekends / holidays excluded)
+  clientName String // client, site or place
+  purpose    String
+  status     RequestStatus @default(PENDING)
+
+  actionById    String? // user id of approver / canceller
+  actionAt      DateTime?
+  actionRemarks String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  companyId String
+  company   Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  employeeId String
+  employee   Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+
+  @@unique([companyId, serialNo])
+  @@index([employeeId, fromDate])
+  @@index([companyId, status])
+  @@map("visit_applications")
+}

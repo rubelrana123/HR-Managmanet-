@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Salary generation</title>
+<script src="./_runtime/react.js"></script>
+<script src="./_runtime/react-dom.js"></script>
+<script src="./_runtime/support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=Space+Grotesk:wght@500;600&amp;display=swap">
+<style>
+body{margin:0}
+a{color:#3538CD}a:hover{color:#2D31A6}
+</style>
+</helmet>
+<div style="min-height: 1100px; display: flex; flex-wrap: wrap; background: #F6F7F9; font-family: Inter, system-ui, sans-serif; color: #101828">
+<div style="flex: 1 1 232px; background: #FFFFFF; border-right: 1px solid #E4E7EC"><dc-import name="Sidebar" active="payroll" hint-size="100%,900px"></dc-import></div>
+<main style="flex: 999 1 560px; min-width: 0; box-sizing: border-box; padding: 32px; display: flex; flex-direction: column; gap: 24px">
+<header style="display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 16px">
+<div style="display: flex; flex-direction: column; gap: 4px">
+<span style="font-size: 13px; color: #5B6474">Payroll</span>
+<h1 style="margin: 0; font-family: 'Space Grotesk', sans-serif; font-size: 28px; font-weight: 600">November 2026 payroll</h1>
+</div>
+<div style="display: flex; gap: 8px; flex-wrap: wrap">
+<a href="#" style="height: 44px; display: flex; align-items: center; padding: 0 16px; border-radius: 8px; border: 1px solid #D0D5DD; background: #FFFFFF; font-size: 14px; font-weight: 600; color: #344054; text-decoration: none">Salary structures</a>
+<a href="#" style="height: 44px; display: flex; align-items: center; padding: 0 16px; border-radius: 8px; border: 1px solid #D0D5DD; background: #FFFFFF; font-size: 14px; font-weight: 600; color: #344054; text-decoration: none">Generation policy</a>
+</div>
+</header>
+
+<ol aria-label="Payroll steps" style="list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px">
+<sc-for list="{{steps}}" as="s" hint-placeholder-count="4">
+<li style="display: flex"><button type="button" onClick="{{s.pick}}" aria-current="{{s.current}}" style="{{s.style}}">
+<span style="{{s.dot}}">{{s.n}}</span>
+<span style="display: flex; flex-direction: column; gap: 2px; text-align: left"><span style="font-size: 14px; font-weight: 600">{{s.label}}</span><span style="font-size: 12px; color: #5B6474">{{s.hint}}</span></span>
+</button></li>
+</sc-for>
+</ol>
+
+<div style="display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start">
+<section aria-labelledby="gen-h" style="flex: 2 1 520px; min-width: 0; background: #FFFFFF; border: 1px solid #E4E7EC; border-radius: 12px; padding: 24px; display: flex; flex-direction: column; gap: 20px">
+<h2 id="gen-h" style="margin: 0; font-family: 'Space Grotesk', sans-serif; font-size: 20px; font-weight: 600">Generate salary</h2>
+<fieldset style="margin: 0; padding: 0; border: none; display: flex; flex-direction: column; gap: 8px">
+<legend style="font-size: 13px; font-weight: 500; color: #344054; margin-bottom: 8px">Generate for</legend>
+<div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border: 1px solid #D0D5DD; border-radius: 8px; overflow: hidden">
+<sc-for list="{{scopes}}" as="c" hint-placeholder-count="4">
+<button type="button" onClick="{{c.pick}}" aria-pressed="{{c.pressed}}" style="{{c.style}}">{{c.label}}</button>
+</sc-for>
+</div>
+</fieldset>
+<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px">
+<div style="display: flex; flex-direction: column; gap: 6px"><label for="pay-branch" style="font-size: 13px; font-weight: 500; color: #344054">Branch</label><select id="pay-branch" style="height: 44px; padding: 0 12px; border: 1px solid #D0D5DD; border-radius: 8px; font: inherit; font-size: 14px; background: #FFFFFF"><option>Head Office</option><option>Khamarbari Corporation</option></select></div>
+<div style="display: flex; flex-direction: column; gap: 6px"><label for="pay-year" style="font-size: 13px; font-weight: 500; color: #344054">Year</label><select id="pay-year" style="height: 44px; padding: 0 12px; border: 1px solid #D0D5DD; border-radius: 8px; font: inherit; font-size: 14px; background: #FFFFFF"><option>2026</option></select></div>
+<div style="display: flex; flex-direction: column; gap: 6px"><label for="pay-month" style="font-size: 13px; font-weight: 500; color: #344054">Month</label><select id="pay-month" style="height: 44px; padding: 0 12px; border: 1px solid #D0D5DD; border-radius: 8px; font: inherit; font-size: 14px; background: #FFFFFF"><option>November</option></select></div>
+</div>
+<fieldset style="margin: 0; padding: 0; border: none; display: flex; flex-direction: column; gap: 4px">
+<legend style="font-size: 13px; font-weight: 500; color: #344054; margin-bottom: 8px">Include in this run</legend>
+<label style="display: flex; gap: 10px; align-items: center; min-height: 40px; font-size: 14px"><input type="checkbox" checked="" style="width: 18px; height: 18px">Salary or leave deductions (absent, delay, early out)</label>
+<label style="display: flex; gap: 10px; align-items: center; min-height: 40px; font-size: 14px"><input type="checkbox" style="width: 18px; height: 18px">Recalculate overtime <span style="font-size: 12px; color: #5B6474">· no OT policy set up</span></label>
+<label style="display: flex; gap: 10px; align-items: center; min-height: 40px; font-size: 14px"><input type="checkbox" style="width: 18px; height: 18px">Roster work hours <span style="font-size: 12px; color: #5B6474">· no roster employees</span></label>
+<label style="display: flex; gap: 10px; align-items: center; min-height: 40px; font-size: 14px"><input type="checkbox" style="width: 18px; height: 18px">Bonus</label>
+<label style="display: flex; gap: 10px; align-items: center; min-height: 40px; font-size: 14px"><input type="checkbox" style="width: 18px; height: 18px">Process tax</label>
+</fieldset>
+<div style="display: flex; flex-wrap: wrap; gap: 12px; justify-content: space-between; align-items: center; padding-top: 16px; border-top: 1px solid #EAECF0">
+<span style="font-size: 13px; color: #5B6474">Generation date 24-11-2026 · can be regenerated until verified</span>
+<button type="button" style="height: 44px; padding: 0 20px; border-radius: 8px; border: none; background: #3538CD; font: inherit; font-size: 14px; font-weight: 600; color: #FFFFFF">Generate salary</button>
+</div>
+</section>
+
+<aside style="flex: 1 1 300px; min-width: 0; display: flex; flex-direction: column; gap: 24px">
+<section aria-labelledby="scope-h" style="background: #FFFFFF; border: 1px solid #E4E7EC; border-radius: 12px; padding: 20px; display: flex; flex-direction: column; gap: 12px">
+<h2 id="scope-h" style="margin: 0; font-family: 'Space Grotesk', sans-serif; font-size: 18px; font-weight: 600">In this run</h2>
+<div style="display: flex; justify-content: space-between; font-size: 14px; padding: 8px 0; border-bottom: 1px solid #EAECF0"><span style="color: #475467">Active employees</span><span style="font-weight: 600">17</span></div>
+<div style="display: flex; justify-content: space-between; font-size: 14px; padding: 8px 0; border-bottom: 1px solid #EAECF0"><span style="color: #475467">Held-up</span><span style="font-weight: 600">0</span></div>
+<div style="display: flex; justify-content: space-between; font-size: 14px; padding: 8px 0; border-bottom: 1px solid #EAECF0"><span style="color: #475467">Advance installments due</span><span style="font-weight: 600">0</span></div>
+<div style="display: flex; justify-content: space-between; font-size: 14px; padding: 8px 0"><span style="color: #475467">Attendance days missing out-punch</span><span style="font-weight: 600; color: #B54708">17 today</span></div>
+</section>
+<section aria-labelledby="comp-h" style="background: #FFFFFF; border: 1px solid #E4E7EC; border-radius: 12px; padding: 20px; display: flex; flex-direction: column; gap: 12px">
+<h2 id="comp-h" style="margin: 0; font-family: 'Space Grotesk', sans-serif; font-size: 18px; font-weight: 600">Salary components</h2>
+<div style="display: flex; flex-wrap: wrap; gap: 8px; font-size: 13px">
+<span style="padding: 6px 10px; border-radius: 8px; background: #EEF0FF; color: #3538CD; font-weight: 600">Basic</span>
+<span style="padding: 6px 10px; border-radius: 8px; background: #F2F4F7; color: #344054">House Rent</span>
+<span style="padding: 6px 10px; border-radius: 8px; background: #F2F4F7; color: #344054">Medical</span>
+<span style="padding: 6px 10px; border-radius: 8px; background: #F2F4F7; color: #344054">Conveyance</span>
+<span style="padding: 6px 10px; border-radius: 8px; background: #F2F4F7; color: #344054">Entertainment</span>
+<span style="padding: 6px 10px; border-radius: 8px; background: #F2F4F7; color: #344054">Utility</span>
+<span style="padding: 6px 10px; border-radius: 8px; background: #F2F4F7; color: #344054">Cash</span>
+</div>
+</section>
+</aside>
+</div>
+
+<section aria-labelledby="sheet-h" style="background: #FFFFFF; border: 1px solid #E4E7EC; border-radius: 12px">
+<div style="padding: 20px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px"><h2 id="sheet-h" style="margin: 0; font-family: 'Space Grotesk', sans-serif; font-size: 18px; font-weight: 600">Salary sheet</h2><span style="font-size: 13px; color: #5B6474">Not generated yet</span></div>
+<div style="overflow-x: auto">
+<table style="width: 100%; border-collapse: collapse; font-size: 14px">
+<thead><tr style="background: #F9FAFB; color: #5B6474; text-align: left">
+<th scope="col" style="padding: 10px 20px; font-weight: 500; font-size: 12px">Employee</th>
+<th scope="col" style="padding: 10px 12px; font-weight: 500; font-size: 12px; text-align: right">Payable days</th>
+<th scope="col" style="padding: 10px 12px; font-weight: 500; font-size: 12px; text-align: right">Gross (BDT)</th>
+<th scope="col" style="padding: 10px 12px; font-weight: 500; font-size: 12px; text-align: right">Deductions</th>
+<th scope="col" style="padding: 10px 12px; font-weight: 500; font-size: 12px; text-align: right">Adjustments</th>
+<th scope="col" style="padding: 10px 12px; font-weight: 500; font-size: 12px; text-align: right">Advance</th>
+<th scope="col" style="padding: 10px 20px; font-weight: 500; font-size: 12px; text-align: right">Net pay</th>
+</tr></thead>
+</table>
+</div>
+<div style="padding: 48px 20px; display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center; border-top: 1px solid #EAECF0">
+<svg aria-hidden="true" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#98A2B3" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="3" width="16" height="18" rx="2"></rect><path d="M8 8h8M8 12h8M8 16h5"></path></svg>
+<span style="font-size: 15px; font-weight: 600">Generate November salary to see one row per employee</span>
+<span style="font-size: 14px; color: #5B6474; max-width: 460px">Each row can be adjusted or held before you verify. Verified sheets are locked until transferred.</span>
+</div>
+</section>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1100}}'>
+class Component extends DCLogic {
+constructor(props) { super(props); this.state = { step: 1, scope: 'branch' }; }
+renderVals() {
+const st = this.state.step;
+const defs = [['Month close','Deductions and OT'],['Generate','One sheet per employee'],['Verify','Lock the sheet'],['Transfer','Pay and email payslips']];
+const steps = defs.map(([label, hint], i) => {
+const done = i < st, cur = i === st;
+return { n: done ? '✓' : String(i + 1), label, hint, current: cur ? 'step' : 'false', pick: () => this.setState({ step: i }),
+style: 'width: 100%; display: flex; gap: 12px; align-items: center; padding: 14px 16px; border-radius: 12px; font: inherit; color: #101828; cursor: pointer; text-align: left; background: #FFFFFF; border: ' + (cur ? '2px solid #3538CD' : '1px solid #E4E7EC'),
+dot: 'width: 28px; height: 28px; flex: none; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 600; ' + (done ? 'background: #067647; color: #FFFFFF' : cur ? 'background: #3538CD; color: #FFFFFF' : 'background: #F2F4F7; color: #475467') };
+});
+const sc = this.state.scope;
+const scopes = [['branch','Branch'],['department','Department'],['unit','Unit'],['employee','Employee']].map(([k, label]) => ({ label, pressed: sc === k ? 'true' : 'false', pick: () => this.setState({ scope: k }),
+style: 'min-height: 44px; border: none; font: inherit; font-size: 14px; font-weight: 500; cursor: pointer; background: ' + (sc === k ? '#3538CD' : '#FFFFFF') + '; color: ' + (sc === k ? '#FFFFFF' : '#344054') }));
+return { steps, scopes };
+}
+}
+</script>
+</body>
+</html>

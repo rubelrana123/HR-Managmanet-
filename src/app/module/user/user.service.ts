@@ -1,187 +1,236 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
 import status from "http-status";
-import { Role, Specialty } from "../../../generated/prisma/client";
+import { Role } from "../../../generated/prisma/enums";
 import AppError from "../../errorHelpers/AppError";
+import { IRequestUser } from "../../interfaces/requestUser.interface";
 import { auth } from "../../lib/auth";
 import { prisma } from "../../lib/prisma";
-import { ICreateAdminPayload, ICreateDoctorPayload } from "./user.interface";
+import { tenantUtils } from "../../utils/tenant";
+import { ICreateAdminPayload, ICreateEmployeePayload, IResetPasswordPayload } from "./user.interface";
 
-const createDoctor = async (payload: ICreateDoctorPayload) => {
-
-    const specialties: Specialty[] = [];
-
-    for (const specialtyId of payload.specialties) {
-        const specialty = await prisma.specialty.findUnique({
-            where: {
-                id: specialtyId
-            }
-        })
-        if (!specialty) {
-            // throw new Error(`Specialty with id ${specialtyId} not found`);
-            throw new AppError(status.NOT_FOUND, `Specialty with id ${specialtyId} not found`);
-        }
-        specialties.push(specialty);
-    }
-
-
+const assertEmailIsFree = async (email: string) => {
     const userExists = await prisma.user.findUnique({
-        where: {
-            email: payload.doctor.email
-        }
+        where: { email }
     })
 
     if (userExists) {
-        // throw new Error("User with this email already exists");
         throw new AppError(status.CONFLICT, "User with this email already exists");
     }
+}
+
+const assertCompanyExists = async (companyId: string) => {
+    const company = await prisma.company.findFirst({
+        where: { id: companyId, isDeleted: false }
+    })
+
+    if (!company) {
+        throw new AppError(status.NOT_FOUND, "Company not found");
+    }
+}
+
+/**
+ * Super admin creates another SUPER_ADMIN (no company) or a company ADMIN.
+ */
+const createAdmin = async (payload: ICreateAdminPayload) => {
+    const { admin, role, password } = payload;
+    const companyId = role === Role.ADMIN ? payload.companyId! : null;
+
+    if (companyId) {
+        await assertCompanyExists(companyId);
+    }
+
+    await assertEmailIsFree(admin.email);
 
     const userData = await auth.api.signUpEmail({
         body: {
-            email: payload.doctor.email,
-            password: payload.password,
-            role: Role.DOCTOR,
-            name: payload.doctor.name,
-            needPasswordChange: true,
+            name: admin.name,
+            email: admin.email,
+            password,
         }
     })
 
-
     try {
         const result = await prisma.$transaction(async (tx) => {
-            const doctorData = await tx.doctor.create({
+            // role / company are `input: false` in better-auth, so set them here
+            await tx.user.update({
+                where: { id: userData.user.id },
+                data: {
+                    role,
+                    companyId,
+                    needPasswordChange: true,
+                    emailVerified: true,
+                }
+            })
+
+            return tx.admin.create({
                 data: {
                     userId: userData.user.id,
-                    ...payload.doctor,
-                }
-            })
-
-            const doctorSpecialtyData = specialties.map((specialty) => {
-                return {
-                    doctorId: doctorData.id,
-                    specialtyId: specialty.id,
-                }
-            })
-
-            await tx.doctorSpecialty.createMany({
-                data: doctorSpecialtyData
-            })
-
-            const doctor = await tx.doctor.findUnique({
-                where: {
-                    id: doctorData.id
+                    companyId,
+                    ...admin,
                 },
-                select: {
-                    id: true,
-                    userId: true,
-                    name: true,
-                    email: true,
-                    profilePhoto: true,
-                    contactNumber: true,
-                    address: true,
-                    registrationNumber: true,
-                    experience: true,
-                    gender: true,
-                    appointmentFee: true,
-                    qualification: true,
-                    currentWorkingPlace: true,
-                    designation: true,
-                    createdAt: true,
-                    updatedAt: true,
-                    user: {
-                        select: {
-                            id: true,
-                            email: true,
-                            name: true,
-                            role: true,
-                            status: true,
-                            emailVerified: true,
-                            image: true,
-                            isDeleted: true,
-                            deletedAt: true,
-                            createdAt: true,
-                            updatedAt: true,
-                        }
-                    },
-                    specialties: {
-                        select: {
-                            specialty: {
-                                select: {
-                                    title: true,
-                                    id: true
-                                }
-                            }
-                        }
-                    }
+                include: {
+                    company: true,
                 }
             })
-
-            return doctor;
-
         })
 
         return result;
     } catch (error) {
-        console.log("Transaction error : ", error);
+        console.log("Error creating admin: ", error);
         await prisma.user.delete({
-            where: {
-                id: userData.user.id
-            }
+            where: { id: userData.user.id }
         })
         throw error;
     }
 }
 
-const createAdmin = async (payload: ICreateAdminPayload) => {
-    //TODO: Validate who is creating the admin user. Only super admin can create admin user and only super admin can create super admin user but admin user cannot create super admin user
+/**
+ * Admin / HR creates an employee (+ login account) in their company.
+ */
+const createEmployee = async (payload: ICreateEmployeePayload, user: IRequestUser) => {
+    const { password, employee } = payload;
+    const role = payload.role ?? Role.EMPLOYEE;
 
-    const userExists = await prisma.user.findUnique({
+    // HR managers cannot create other HR managers
+    if (role === Role.HR_MANAGER && user.role === Role.HR_MANAGER) {
+        throw new AppError(status.FORBIDDEN, "Only an admin can create an HR manager");
+    }
+
+    const companyId = tenantUtils.resolveCompanyId(user, payload.companyId);
+    await assertCompanyExists(companyId);
+    await assertEmailIsFree(employee.email);
+
+    const codeExists = await prisma.employee.findUnique({
         where: {
-            email: payload.admin.email
+            companyId_employeeCode: { companyId, employeeCode: employee.employeeCode }
         }
     })
 
-    if (userExists) {
-        throw new AppError(status.CONFLICT, "User with this email already exists");
+    if (codeExists) {
+        throw new AppError(status.CONFLICT, `Employee code ${employee.employeeCode} already exists`);
     }
 
-    const { admin, role, password } = payload;
+    // every linked org record must belong to the same company
+    const { branchId, departmentId, designationId, supervisorId } = employee;
+    const [branch, department, designation, supervisor] = await Promise.all([
+        branchId ? prisma.branch.findFirst({ where: { id: branchId, companyId, isDeleted: false } }) : null,
+        departmentId ? prisma.department.findFirst({ where: { id: departmentId, companyId, isDeleted: false } }) : null,
+        designationId ? prisma.designation.findFirst({ where: { id: designationId, companyId, isDeleted: false } }) : null,
+        supervisorId ? prisma.employee.findFirst({ where: { id: supervisorId, companyId, isDeleted: false } }) : null,
+    ]);
 
+    if (branchId && !branch) throw new AppError(status.NOT_FOUND, "Branch not found");
+    if (departmentId && !department) throw new AppError(status.NOT_FOUND, "Department not found");
+    if (designationId && !designation) throw new AppError(status.NOT_FOUND, "Designation not found");
+    if (supervisorId && !supervisor) throw new AppError(status.NOT_FOUND, "Supervisor not found");
 
+    const fullName = [employee.firstName, employee.middleName, employee.lastName].filter(Boolean).join(" ");
 
     const userData = await auth.api.signUpEmail({
         body: {
-            ...admin,
+            name: fullName,
+            email: employee.email,
             password,
-            role,
-            needPasswordChange: true,
         }
     })
 
     try {
-        const adminData = await prisma.admin.create({
-            data: {
-                userId: userData.user.id,
-                ...admin,
-            }
+        const result = await prisma.$transaction(async (tx) => {
+            await tx.user.update({
+                where: { id: userData.user.id },
+                data: {
+                    role,
+                    companyId,
+                    needPasswordChange: true,
+                    emailVerified: true,
+                }
+            })
+
+            return tx.employee.create({
+                data: {
+                    userId: userData.user.id,
+                    companyId,
+                    ...employee,
+                },
+                include: {
+                    branch: true,
+                    department: true,
+                    designation: true,
+                    supervisor: {
+                        select: { id: true, employeeCode: true, firstName: true, lastName: true }
+                    },
+                    user: {
+                        select: { id: true, email: true, name: true, role: true, status: true, emailVerified: true }
+                    },
+                }
+            })
         })
 
-        return adminData;
-
-
-    } catch (error: any) {
-        console.log("Error creating admin: ", error);
+        return result;
+    } catch (error) {
+        console.log("Error creating employee: ", error);
         await prisma.user.delete({
-            where: {
-                id: userData.user.id
-            }
+            where: { id: userData.user.id }
         })
         throw error;
     }
+}
 
+/**
+ * Admin / HR sets a user's password (there is no email-based reset).
+ * - SUPER_ADMIN: any user
+ * - ADMIN: users of their company (not super admins)
+ * - HR_MANAGER: EMPLOYEE users of their company
+ * All of the target's sessions are revoked, so old logins stop working.
+ */
+const resetUserPassword = async (targetUserId: string, payload: IResetPasswordPayload, user: IRequestUser) => {
+    if (targetUserId === user.userId) {
+        throw new AppError(status.BAD_REQUEST, "Use change-password to change your own password");
+    }
 
+    const target = await prisma.user.findFirst({
+        where: { id: targetUserId, isDeleted: false },
+        select: { id: true, role: true, companyId: true },
+    })
+
+    if (!target) {
+        throw new AppError(status.NOT_FOUND, "User not found");
+    }
+
+    if (user.role !== Role.SUPER_ADMIN) {
+        if (!user.companyId || target.companyId !== user.companyId) {
+            throw new AppError(status.NOT_FOUND, "User not found");
+        }
+
+        const allowedTargets: Role[] = user.role === Role.ADMIN
+            ? [Role.ADMIN, Role.HR_MANAGER, Role.EMPLOYEE]
+            : [Role.EMPLOYEE];
+
+        if (!allowedTargets.includes(target.role)) {
+            throw new AppError(status.FORBIDDEN, "You cannot reset the password of this user");
+        }
+    }
+
+    const ctx = await auth.$context;
+    const hashedPassword = await ctx.password.hash(payload.newPassword);
+
+    await prisma.$transaction(async (tx) => {
+        const updated = await tx.account.updateMany({
+            where: { userId: target.id, providerId: "credential" },
+            data: { password: hashedPassword },
+        })
+
+        if (updated.count === 0) {
+            throw new AppError(status.BAD_REQUEST, "This user has no password login");
+        }
+
+        await tx.session.deleteMany({ where: { userId: target.id } });
+    })
+
+    return { userId: target.id, sessionsRevoked: true };
 }
 
 export const UserService = {
-    createDoctor,
     createAdmin,
+    createEmployee,
+    resetUserPassword,
 }

@@ -1,0 +1,32 @@
+// Employee tracking (Reference/Tracking.docx): GPS points the app sends while the employee
+// is checked in. Admins see the last position per employee and the route for a time range.
+model LocationPing {
+  id         String   @id @default(uuid(7))
+  latitude   Float
+  longitude  Float
+  accuracy   Float? // metres, as reported by the device
+  speed      Float? // m/s
+  heading    Float? // degrees from north
+  recordedAt DateTime // when the device took the fix
+  createdAt  DateTime @default(now())
+
+  companyId String
+  company   Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  employeeId String
+  employee   Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+
+  @@index([employeeId, recordedAt])
+  @@index([companyId, recordedAt])
+  @@map("location_pings")
+}
+
+// Timeline place names from OpenStreetMap (Nominatim), looked up once per ~11 m cell.
+model PlaceCache {
+  key       String   @id // "lat,lng" rounded to 4 decimals
+  name      String
+  address   String?
+  createdAt DateTime @default(now())
+
+  @@map("place_cache")
+}

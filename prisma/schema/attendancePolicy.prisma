@@ -1,0 +1,72 @@
+// ATT-4: effective-dated attendance policy with one row per weekday
+model AttendancePolicy {
+  id                          String    @id @default(uuid(7))
+  name                        String
+  effectiveFrom               DateTime  @db.Date
+  hasDifferentInTimes         Boolean   @default(false)
+  excludeFromOtAndDeduction   Boolean   @default(false)
+  excludeFromAttendanceReport Boolean   @default(false)
+  discardWeekendAttendance    Boolean   @default(false)
+  isActive                    Boolean   @default(true)
+  isDeleted                   Boolean   @default(false)
+  deletedAt                   DateTime?
+  createdAt                   DateTime  @default(now())
+  updatedAt                   DateTime  @updatedAt
+
+  companyId String
+  company   Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  days             AttendancePolicyDay[]
+  mappings         AttendancePolicyMapping[]
+  dailyAttendances DailyAttendance[]
+
+  @@unique([companyId, name])
+  @@index([companyId, isDeleted])
+  @@map("attendance_policies")
+}
+
+model AttendancePolicyDay {
+  id                        String  @id @default(uuid(7))
+  weekday                   Int // 0 = Sunday ... 6 = Saturday
+  dayType                   DayType @default(WORKING)
+  inTime                    String // "HH:mm"
+  workingHours              Float   @default(8)
+  delayBufferMinutes        Int     @default(0)
+  extremeDelayBufferMinutes Int     @default(0)
+  earlyOutTime              String? // "HH:mm"; null = inTime + workingHours
+  breakTimeMinutes          Int     @default(0)
+
+  policyId String
+  policy   AttendancePolicy @relation(fields: [policyId], references: [id], onDelete: Cascade)
+
+  @@unique([policyId, weekday])
+  @@map("attendance_policy_days")
+}
+
+// ATT-5: policy -> branch / department / employee. Most specific wins, then latest effectiveDate.
+// All scope fields null = whole company.
+model AttendancePolicyMapping {
+  id            String   @id @default(uuid(7))
+  effectiveDate DateTime @db.Date
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  companyId String
+  company   Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  policyId String
+  policy   AttendancePolicy @relation(fields: [policyId], references: [id], onDelete: Cascade)
+
+  branchId String?
+  branch   Branch? @relation(fields: [branchId], references: [id], onDelete: Cascade)
+
+  departmentId String?
+  department   Department? @relation(fields: [departmentId], references: [id], onDelete: Cascade)
+
+  employeeId String?
+  employee   Employee? @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+
+  @@index([companyId, effectiveDate])
+  @@index([employeeId])
+  @@map("attendance_policy_mappings")
+}

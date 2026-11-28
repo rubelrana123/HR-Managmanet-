@@ -7,6 +7,7 @@ import { updateAdminZodSchema } from "./admin.validation";
 
 const router = Router();
 
+// ADMIN sees admins of their own company, SUPER_ADMIN sees all
 router.get("/",
     checkAuth(Role.ADMIN, Role.SUPER_ADMIN),
     AdminController.getAllAdmins);

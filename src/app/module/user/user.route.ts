@@ -3,38 +3,26 @@ import { Role } from "../../../generated/prisma/enums";
 import { checkAuth } from "../../middleware/checkAuth";
 import { validateRequest } from "../../middleware/validateRequest";
 import { UserController } from "./user.controller";
-import { createDoctorZodSchema } from "./user.validation";
-
-
-
+import { createAdminZodSchema, createEmployeeZodSchema, resetPasswordZodSchema } from "./user.validation";
 
 const router = Router();
 
-
-router.post("/create-doctor",
-
-    //     (req: Request, res: Response, next: NextFunction) => {
-
-    //     const parsedResult = createDoctorZodSchema.safeParse(req.body);
-
-    //     if (!parsedResult.success) {
-    //         next(parsedResult.error)
-    //     }
-
-    //     //sanitizing the data
-    //     req.body = parsedResult.data;
-
-    //     next()
-
-    // }, 
-
-    validateRequest(createDoctorZodSchema),
-
-    UserController.createDoctor);
-
-
+// platform owner creates other super admins and company admins
 router.post("/create-admin",
-    checkAuth(Role.SUPER_ADMIN, Role.ADMIN),
+    checkAuth(Role.SUPER_ADMIN),
+    validateRequest(createAdminZodSchema),
     UserController.createAdmin);
+
+// company admin / HR create employees inside their own company
+router.post("/create-employee",
+    checkAuth(Role.SUPER_ADMIN, Role.ADMIN, Role.HR_MANAGER),
+    validateRequest(createEmployeeZodSchema),
+    UserController.createEmployee);
+
+// admin / HR set a user's password (no email reset); revokes the user's sessions
+router.patch("/:userId/reset-password",
+    checkAuth(Role.SUPER_ADMIN, Role.ADMIN, Role.HR_MANAGER),
+    validateRequest(resetPasswordZodSchema),
+    UserController.resetUserPassword);
 
 export const UserRoutes = router;

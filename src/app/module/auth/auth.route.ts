@@ -1,22 +1,19 @@
 import { Router } from "express";
 import { Role } from "../../../generated/prisma/enums";
 import { checkAuth } from "../../middleware/checkAuth";
+import { validateRequest } from "../../middleware/validateRequest";
 import { AuthController } from "./auth.controller";
+import { changePasswordZodSchema, loginZodSchema } from "./auth.validation";
 
 const router = Router()
 
-router.post("/register", AuthController.registerPatient)
-router.post("/login", AuthController.loginUser)
-router.get("/me", checkAuth(Role.ADMIN, Role.DOCTOR, Role.PATIENT, Role.SUPER_ADMIN), AuthController.getMe)
-router.post("/refresh-token", AuthController.getNewToken)
-router.post("/change-password", checkAuth(Role.ADMIN, Role.DOCTOR, Role.PATIENT, Role.SUPER_ADMIN), AuthController.changePassword)
-router.post("/logout", checkAuth(Role.ADMIN, Role.DOCTOR, Role.PATIENT, Role.SUPER_ADMIN), AuthController.logoutUser)
-router.post("/verify-email", AuthController.verifyEmail)
-router.post("/forget-password", AuthController.forgetPassword)
-router.post("/reset-password", AuthController.resetPassword)
+const allRoles = [Role.SUPER_ADMIN, Role.ADMIN, Role.HR_MANAGER, Role.EMPLOYEE];
 
-router.get("/login/google", AuthController.googleLogin);
-router.get("/google/success", AuthController.googleLoginSuccess);
-router.get("/oauth/error", AuthController.handleOAuthError);
+// No public register route — accounts are created by Admin / HR via /users
+router.post("/login", validateRequest(loginZodSchema), AuthController.loginUser)
+router.get("/me", checkAuth(...allRoles), AuthController.getMe)
+router.post("/refresh-token", AuthController.getNewToken)
+router.post("/change-password", checkAuth(...allRoles), validateRequest(changePasswordZodSchema), AuthController.changePassword)
+router.post("/logout", checkAuth(...allRoles), AuthController.logoutUser)
 
 export const AuthRoutes = router;

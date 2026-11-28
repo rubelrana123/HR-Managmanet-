@@ -1,0 +1,123 @@
+{
+  "artboards": [
+    {
+      "file": "Main.dc.html",
+      "x": 0,
+      "y": 0,
+      "w": 1440,
+      "h": 1180,
+      "title": "Dashboard",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    {
+      "file": "Attendance.dc.html",
+      "x": 1520,
+      "y": 0,
+      "w": 1440,
+      "h": 1180,
+      "title": "Daily attendance",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    {
+      "file": "Leave.dc.html",
+      "x": 3040,
+      "y": 0,
+      "w": 1440,
+      "h": 1180,
+      "title": "Leave applications",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    {
+      "file": "Payroll.dc.html",
+      "x": 0,
+      "y": 1560,
+      "w": 1440,
+      "h": 1100,
+      "title": "Salary generation",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    {
+      "file": "Employee.dc.html",
+      "x": 1520,
+      "y": 1560,
+      "w": 1440,
+      "h": 1100,
+      "title": "Employee profile",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    {
+      "file": "Policy.dc.html",
+      "x": 3040,
+      "y": 1560,
+      "w": 1440,
+      "h": 1100,
+      "title": "Attendance policy and hotspots",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    {
+      "file": "MobilePunch.dc.html",
+      "x": 0,
+      "y": 3040,
+      "w": 390,
+      "h": 844,
+      "title": "Mobile · Check in",
+      "is_interactive": true
+    },
+    {
+      "file": "MobileLeave.dc.html",
+      "x": 470,
+      "y": 3040,
+      "w": 390,
+      "h": 844,
+      "title": "Mobile · Apply leave",
+      "is_interactive": true
+    },
+    {
+      "file": "Sidebar.dc.html",
+      "x": 940,
+      "y": 3040,
+      "w": 248,
+      "h": 900,
+      "title": "Component · Sidebar",
+      "is_interactive": true
+    }
+  ],
+  "annotations": [
+    {
+      "id": "t1",
+      "x": 0,
+      "y": -300,
+      "w": 240,
+      "maxW": 4480,
+      "text": "Web admin · daily operations",
+      "kind": "title1"
+    },
+    {
+      "id": "t2",
+      "x": 0,
+      "y": 1260,
+      "w": 240,
+      "maxW": 4480,
+      "text": "Web admin · payroll, people and setup",
+      "kind": "title1"
+    },
+    {
+      "id": "t3",
+      "x": 0,
+      "y": 2740,
+      "w": 240,
+      "maxW": 1840,
+      "text": "Employee mobile app and shared parts",
+      "kind": "title1"
+    }
+  ],
+  "launch": {
+    "view": "canvas"
+  }
+}

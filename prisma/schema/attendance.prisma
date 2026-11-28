@@ -1,0 +1,129 @@
+// Raw punches (append-only). The daily record is always recomputed from APPROVED punches.
+model AttendancePunch {
+  id             String                   @id @default(uuid(7))
+  punchTime      DateTime
+  attendanceDate DateTime                 @db.Date // local work date (branch time zone) this punch belongs to
+  punchType      PunchType
+  source         PunchSource              @default(APP)
+  status         AttendanceApprovalStatus @default(APPROVED)
+  latitude       Float?
+  longitude      Float?
+  address        String?
+  distanceMeters Float?
+  deviceId       String?
+  photoUrl       String?
+  remarks        String?
+  actionById     String? // user id of approver / editor
+  actionAt       DateTime?
+  actionRemarks  String?
+  createdAt      DateTime                 @default(now())
+
+  companyId String
+  company   Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  employeeId String
+  employee   Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+
+  hotspotId String?
+  hotspot   Hotspot? @relation(fields: [hotspotId], references: [id], onDelete: SetNull)
+
+  @@index([employeeId, attendanceDate])
+  @@index([employeeId, punchTime])
+  @@index([companyId, status])
+  @@map("attendance_punches")
+}
+
+// One row per employee per day: what reports and payroll read.
+model DailyAttendance {
+  id               String         @id @default(uuid(7))
+  attendanceDate   DateTime       @db.Date
+  inTime           DateTime?
+  outTime          DateTime?
+  inAddress        String?
+  outAddress       String?
+  workingMinutes   Int            @default(0)
+  policyInTime     String? // "HH:mm"
+  policyOutTime    String? // "HH:mm"
+  flag             AttendanceFlag
+  lateMinutes      Int            @default(0)
+  earlyOutMinutes  Int            @default(0)
+  isEarlyOut       Boolean        @default(false)
+  isMissedOut      Boolean        @default(false)
+  isManuallyEdited Boolean        @default(false)
+  remarks          String?
+  createdAt        DateTime       @default(now())
+  updatedAt        DateTime       @updatedAt
+
+  companyId String
+  company   Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  employeeId String
+  employee   Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+
+  attendancePolicyId String?
+  attendancePolicy   AttendancePolicy? @relation(fields: [attendancePolicyId], references: [id], onDelete: SetNull)
+
+  @@unique([employeeId, attendanceDate])
+  @@index([companyId, attendanceDate])
+  @@index([companyId, flag])
+  @@map("daily_attendances")
+}
+
+// ATT-7: employee asks to correct the in / out time of a day
+model AttendanceReconciliation {
+  id               String        @id @default(uuid(7))
+  attendanceDate   DateTime      @db.Date
+  requestedInTime  String? // "HH:mm"
+  requestedOutTime String? // "HH:mm"
+  reason           String
+  status           RequestStatus @default(PENDING)
+  actionById       String?
+  actionAt         DateTime?
+  actionRemarks    String?
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt
+
+  companyId String
+  company   Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  employeeId String
+  employee   Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+
+  @@index([companyId, status])
+  @@index([employeeId, attendanceDate])
+  @@map("attendance_reconciliations")
+}
+
+// ATT-8: audit trail of deleted daily records
+model AttendanceDeletion {
+  id             String   @id @default(uuid(7))
+  attendanceDate DateTime @db.Date
+  reason         String
+  snapshot       Json
+  deletedById    String
+  createdAt      DateTime @default(now())
+
+  companyId String
+  company   Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  employeeId String
+  employee   Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+
+  @@index([companyId, attendanceDate])
+  @@map("attendance_deletions")
+}
+
+// ATT-13: one settings row per company
+model AttendanceConfiguration {
+  id                        String   @id @default(uuid(7))
+  reconciliationDaysBack    Int      @default(7)
+  reconciliationMaxPerMonth Int      @default(3)
+  maxHoursCheckInToOut      Int      @default(16)
+  isPhotoMandatory          Boolean  @default(false)
+  updatedAt                 DateTime @updatedAt
+
+  companyId String  @unique
+  company   Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@map("attendance_configurations")
+}

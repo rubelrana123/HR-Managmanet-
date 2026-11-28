@@ -1,7 +1,9 @@
 /* eslint-disable @typescript-eslint/no-unused-vars */
 import { NextFunction, Request, Response } from "express";
 import status from "http-status";
+import { APIError } from "better-auth/api";
 import z from "zod";
+import { Prisma } from "../../generated/prisma/client";
 import { envVars } from "../config/env";
 import AppError from "../errorHelpers/AppError";
 import { handleZodError } from "../errorHelpers/handleZodError";
@@ -56,15 +58,40 @@ export const globalErrorHandler = (err: any, req: Request, res: Response, next: 
                 message: err.message
             }
         ]
+    } else if (err instanceof APIError) {
+        // better-auth (wrong password, user exists, ...)
+        statusCode = typeof err.statusCode === "number" ? err.statusCode : status.BAD_REQUEST;
+        message = err.body?.message || err.message || "Authentication error";
+        stack = err.stack;
+        errorSources = [{ path: '', message }]
+    } else if (err instanceof Prisma.PrismaClientKnownRequestError && ["P2002", "P2025", "P2003"].includes(err.code)) {
+        stack = err.stack;
+
+        if (err.code === "P2002") {
+            const target = (err.meta?.target as string[] | string | undefined) ?? [];
+            const fields = Array.isArray(target) ? target.join(", ") : String(target);
+            statusCode = status.CONFLICT;
+            message = fields ? `Duplicate value for ${fields}` : "Duplicate value";
+        } else if (err.code === "P2025") {
+            statusCode = status.NOT_FOUND;
+            message = "Record not found";
+        } else {
+            // P2003
+            statusCode = status.BAD_REQUEST;
+            message = "Related record does not exist";
+        }
+
+        errorSources = [{ path: '', message }]
     }
     else if (err instanceof Error) {
         statusCode = status.INTERNAL_SERVER_ERROR;
-        message = err.message
+        // don't leak internals in production
+        message = envVars.NODE_ENV === 'development' ? err.message : 'Internal Server Error';
         stack = err.stack;
         errorSources = [
             {
                 path: '',
-                message: err.message
+                message
             }
         ]
     }

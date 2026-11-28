@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Employee profile</title>
+<script src="./_runtime/react.js"></script>
+<script src="./_runtime/react-dom.js"></script>
+<script src="./_runtime/support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=Space+Grotesk:wght@500;600&amp;display=swap">
+<style>
+body{margin:0}
+a{color:#3538CD}a:hover{color:#2D31A6}
+</style>
+</helmet>
+<div style="min-height: 1100px; display: flex; flex-wrap: wrap; background: #F6F7F9; font-family: Inter, system-ui, sans-serif; color: #101828">
+<div style="flex: 1 1 232px; background: #FFFFFF; border-right: 1px solid #E4E7EC"><dc-import name="Sidebar" active="employees" hint-size="100%,900px"></dc-import></div>
+<main style="flex: 999 1 560px; min-width: 0; box-sizing: border-box; padding: 32px; display: flex; flex-direction: column; gap: 24px">
+<nav aria-label="Breadcrumb" style="font-size: 13px; color: #5B6474"><a href="#" style="text-decoration: none">Employees</a> / Abdur Rashid</nav>
+
+<section aria-label="Employee summary" style="background: #FFFFFF; border: 1px solid #E4E7EC; border-radius: 12px; padding: 24px; display: flex; flex-wrap: wrap; gap: 20px; align-items: center">
+<div aria-hidden="true" style="width: 72px; height: 72px; border-radius: 50%; background: #EEF0FF; color: #3538CD; display: flex; align-items: center; justify-content: center; font-family: 'Space Grotesk', sans-serif; font-size: 26px; font-weight: 600">AR</div>
+<div style="flex: 1 1 280px; display: flex; flex-direction: column; gap: 6px">
+<div style="display: flex; flex-wrap: wrap; gap: 10px; align-items: center"><h1 style="margin: 0; font-family: 'Space Grotesk', sans-serif; font-size: 26px; font-weight: 600">Abdur Rashid</h1><span style="padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; color: #067647; background: #ECFDF3">A · Active</span></div>
+<span style="font-size: 14px; color: #475467">Operation Manager · Head Office · Code 007</span>
+<span style="font-size: 14px; color: #5B6474">Joined 15-01-2023 · 3 years 10 months of service</span>
+</div>
+<div style="display: flex; flex-wrap: wrap; gap: 8px">
+<a href="#" style="height: 44px; display: flex; align-items: center; padding: 0 16px; border-radius: 8px; border: 1px solid #D0D5DD; font-size: 14px; font-weight: 600; color: #344054; text-decoration: none">Schedule status change</a>
+<a href="#" style="height: 44px; display: flex; align-items: center; padding: 0 16px; border-radius: 8px; background: #3538CD; font-size: 14px; font-weight: 600; color: #FFFFFF; text-decoration: none">Edit profile</a>
+</div>
+</section>
+
+<div style="display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start">
+<section aria-label="Profile details" style="flex: 3 1 560px; min-width: 0; background: #FFFFFF; border: 1px solid #E4E7EC; border-radius: 12px">
+<div role="tablist" aria-label="Profile sections" style="display: flex; gap: 2px; padding: 0 12px; border-bottom: 1px solid #E4E7EC; overflow-x: auto">
+<sc-for list="{{tabs}}" as="t" hint-placeholder-count="12">
+<button type="button" role="tab" aria-selected="{{t.selected}}" onClick="{{t.pick}}" style="{{t.style}}">{{t.label}}</button>
+</sc-for>
+</div>
+<sc-if value="{{isInfo}}" hint-placeholder-val="{{ true }}">
+<div style="padding: 24px; display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 20px">
+<div style="display: flex; flex-direction: column; gap: 6px"><label for="e-first" style="font-size: 13px; font-weight: 500; color: #344054">First name</label><input id="e-first" type="text" value="Abdur" style="height: 44px; box-sizing: border-box; padding: 0 12px; border: 1px solid #D0D5DD; border-radius: 8px; font: inherit; font-size: 14px"></div>
+<div style="display: flex; flex-direction: column; gap: 6px"><label for="e-mid" style="font-size: 13px; font-weight: 500; color: #344054">Middle name</label><input id="e-mid" type="text" style="height: 44px; box-sizing: border-box; padding: 0 12px; border: 1px solid #D0D5DD; border-radius: 8px; font: inherit; font-size: 14px"></div>
+<div style="display: flex; flex-direction: column; gap: 6px"><label for="e-last" style="font-size: 13px; font-weight: 500; color: #344054">Last name</label><input id="e-last" type="text" value="Rashid" style="height: 44px; box-sizing: border-box; padding: 0 12px; border: 1px solid #D0D5DD; border-radius: 8px; font: inherit; font-size: 14px"></div>
+<div style="display: flex; flex-direction: column; gap: 6px"><label for="e-code" style="font-size: 13px; font-weight: 500; color: #344054">Employee code</label><input id="e-code" type="text" value="007" style="height: 44px; box-sizing: border-box; padding: 0 12px; border: 1px solid #D0D5DD; border-radius: 8px; font: inherit; font-size: 14px"></div>
+<div style="display: flex; flex-direction: column; gap: 6px"><label for="e-join" style="font-size: 13px; font-weight: 500; color: #344054">Joined date</label><input id="e-join" type="text" value="15-01-2023" style="height: 44px; box-sizing: border-box; padding: 0 12px; border: 1px solid #D0D5DD; border-radius: 8px; font: inherit; font-size: 14px"></div>
+<div style="display: flex; flex-direction: column; gap: 6px"><label for="e-dob" style="font-size: 13px; font-weight: 500; color: #344054">Date of birth</label><input id="e-dob" type="text" placeholder="dd-mm-yyyy" style="height: 44px; box-sizing: border-box; padding: 0 12px; border: 1px solid #D0D5DD; border-radius: 8px; font: inherit; font-size: 14px"></div>
+<div style="display: flex; flex-direction: column; gap: 6px"><label for="e-gender" style="font-size: 13px; font-weight: 500; color: #344054">Gender</label><select id="e-gender" style="height: 44px; padding: 0 12px; border: 1px solid #D0D5DD; border-radius: 8px; font: inherit; font-size: 14px; background: #FFFFFF"><option>Select</option><option>Male</option><option>Female</option></select></div>
+<div style="display: flex; flex-direction: column; gap: 6px"><label for="e-blood" style="font-size: 13px; font-weight: 500; color: #344054">Blood group</label><select id="e-blood" style="height: 44px; padding: 0 12px; border: 1px solid #D0D5DD; border-radius: 8px; font: inherit; font-size: 14px; background: #FFFFFF"><option>Select</option></select></div>
+<div style="display: flex; flex-direction: column; gap: 6px"><label for="e-marital" style="font-size: 13px; font-weight: 500; color: #344054">Marital status</label><select id="e-marital" style="height: 44px; padding: 0 12px; border: 1px solid #D0D5DD; border-radius: 8px; font: inherit; font-size: 14px; background: #FFFFFF"><option>Select</option></select></div>
+<div style="display: flex; flex-direction: column; gap: 6px"><label for="e-nid" style="font-size: 13px; font-weight: 500; color: #344054">NID / SSN</label><input id="e-nid" type="text" style="height: 44px; box-sizing: border-box; padding: 0 12px; border: 1px solid #D0D5DD; border-radius: 8px; font: inherit; font-size: 14px"></div>
+<div style="display: flex; flex-direction: column; gap: 6px"><label for="e-nat" style="font-size: 13px; font-weight: 500; color: #344054">Nationality</label><input id="e-nat" type="text" style="height: 44px; box-sizing: border-box; padding: 0 12px; border: 1px solid #D0D5DD; border-radius: 8px; font: inherit; font-size: 14px"></div>
+<div style="display: flex; flex-direction: column; gap: 6px"><label for="e-rel" style="font-size: 13px; font-weight: 500; color: #344054">Religion</label><select id="e-rel" style="height: 44px; padding: 0 12px; border: 1px solid #D0D5DD; border-radius: 8px; font: inherit; font-size: 14px; background: #FFFFFF"><option>Select</option></select></div>
+<label style="display: flex; gap: 10px; align-items: center; min-height: 44px; font-size: 14px"><input type="checkbox" style="width: 18px; height: 18px">Foreigner</label>
+<label style="display: flex; gap: 10px; align-items: center; min-height: 44px; font-size: 14px"><input type="checkbox" style="width: 18px; height: 18px">Hide in app directory</label>
+</div>
+</sc-if>
+<sc-if value="{{notInfo}}" hint-placeholder-val="{{ false }}">
+<div style="padding: 48px 24px; display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center">
+<span style="font-size: 15px; font-weight: 600">{{tabName}}</span>
+<span style="font-size: 14px; color: #5B6474; max-width: 420px">Fields for this tab are listed as an open question in the requirements doc.</span>
+</div>
+</sc-if>
+<div style="padding: 16px 24px; border-top: 1px solid #EAECF0; display: flex; justify-content: flex-end; gap: 12px">
+<button type="button" style="height: 44px; padding: 0 18px; border-radius: 8px; border: 1px solid #D0D5DD; background: #FFFFFF; font: inherit; font-size: 14px; font-weight: 600; color: #344054">Cancel</button>
+<button type="button" style="height: 44px; padding: 0 18px; border-radius: 8px; border: none; background: #3538CD; font: inherit; font-size: 14px; font-weight: 600; color: #FFFFFF">Save &amp; next</button>
+</div>
+</section>
+
+<aside style="flex: 1 1 300px; min-width: 0; display: flex; flex-direction: column; gap: 24px">
+<section aria-labelledby="emp-today-h" style="background: #FFFFFF; border: 1px solid #E4E7EC; border-radius: 12px; padding: 20px; display: flex; flex-direction: column; gap: 12px">
+<h2 id="emp-today-h" style="margin: 0; font-family: 'Space Grotesk', sans-serif; font-size: 18px; font-weight: 600">Today</h2>
+<div style="display: flex; justify-content: space-between; align-items: center"><span style="font-size: 14px; color: #475467">Checked in 09:00 · Head Office zone</span><span style="padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; color: #067647; background: #ECFDF3">P</span></div>
+</section>
+<section aria-labelledby="emp-leave-h" style="background: #FFFFFF; border: 1px solid #E4E7EC; border-radius: 12px; padding: 20px; display: flex; flex-direction: column; gap: 12px">
+<h2 id="emp-leave-h" style="margin: 0; font-family: 'Space Grotesk', sans-serif; font-size: 18px; font-weight: 600">Leave this year</h2>
+<div style="display: flex; gap: 24px"><div style="display: flex; flex-direction: column"><span style="font-family: 'Space Grotesk', sans-serif; font-size: 28px; font-weight: 600">16</span><span style="font-size: 13px; color: #5B6474">days left</span></div><div style="display: flex; flex-direction: column"><span style="font-family: 'Space Grotesk', sans-serif; font-size: 28px; font-weight: 600">9</span><span style="font-size: 13px; color: #5B6474">taken</span></div></div>
+<div aria-hidden="true" style="height: 8px; background: #EAECF0; border-radius: 999px; overflow: hidden"><div style="width: 70%; height: 8px; background: #3538CD; border-radius: 999px"></div></div>
+<span style="font-size: 13px; color: #5B6474">Permanent group · 23 days a year</span>
+</section>
+<section aria-labelledby="emp-job-h" style="background: #FFFFFF; border: 1px solid #E4E7EC; border-radius: 12px; padding: 20px; display: flex; flex-direction: column; gap: 4px; font-size: 14px">
+<h2 id="emp-job-h" style="margin: 0 0 8px; font-family: 'Space Grotesk', sans-serif; font-size: 18px; font-weight: 600">Job setup</h2>
+<div style="display: flex; justify-content: space-between; padding: 8px 0; border-bottom: 1px solid #EAECF0"><span style="color: #475467">Attendance policy</span><span style="font-weight: 500">General</span></div>
+<div style="display: flex; justify-content: space-between; padding: 8px 0; border-bottom: 1px solid #EAECF0"><span style="color: #475467">Leave group</span><span style="font-weight: 500">Permanent</span></div>
+<div style="display: flex; justify-content: space-between; padding: 8px 0; border-bottom: 1px solid #EAECF0"><span style="color: #475467">Supervisor</span><span style="font-weight: 500; color: #5B6474">Not set</span></div>
+<div style="display: flex; justify-content: space-between; padding: 8px 0"><span style="color: #475467">App account</span><span style="font-weight: 500">Active</span></div>
+</section>
+</aside>
+</div>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1100}}'>
+class Component extends DCLogic {
+constructor(props) { super(props); this.state = { tab: 'Info' }; }
+renderVals() {
+const names = ['Info','Status','Family','Education','Employment','Contact','Supervisor','Document','Language','Passport','Talent','Bank account'];
+const cur = this.state.tab;
+const tabs = names.map((label) => ({ label, selected: cur === label ? 'true' : 'false', pick: () => this.setState({ tab: label }),
+style: 'min-height: 48px; padding: 0 14px; border: none; background: transparent; font: inherit; font-size: 14px; white-space: nowrap; cursor: pointer; font-weight: ' + (cur === label ? '600' : '500') + '; color: ' + (cur === label ? '#3538CD' : '#475467') + '; border-bottom: 2px solid ' + (cur === label ? '#3538CD' : 'transparent') }));
+return { tabs, isInfo: cur === 'Info', notInfo: cur !== 'Info', tabName: cur };
+}
+}
+</script>
+</body>
+</html>

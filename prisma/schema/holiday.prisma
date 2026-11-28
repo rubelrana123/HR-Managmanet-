@@ -1,0 +1,36 @@
+// ATT-9: holidays by date range; scopes limit to branch / department (no scope = everyone)
+model Holiday {
+  id           String    @id @default(uuid(7))
+  description  String
+  fromDate     DateTime  @db.Date
+  toDate       DateTime  @db.Date
+  numberOfDays Int
+  isDeleted    Boolean   @default(false)
+  deletedAt    DateTime?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  companyId String
+  company   Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  scopes HolidayScope[]
+
+  @@index([companyId, fromDate, toDate])
+  @@map("holidays")
+}
+
+model HolidayScope {
+  id String @id @default(uuid(7))
+
+  holidayId String
+  holiday   Holiday @relation(fields: [holidayId], references: [id], onDelete: Cascade)
+
+  branchId String?
+  branch   Branch? @relation(fields: [branchId], references: [id], onDelete: Cascade)
+
+  departmentId String?
+  department   Department? @relation(fields: [departmentId], references: [id], onDelete: Cascade)
+
+  @@index([holidayId])
+  @@map("holiday_scopes")
+}

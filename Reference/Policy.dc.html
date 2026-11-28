@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Attendance policy and hotspots</title>
+<script src="./_runtime/react.js"></script>
+<script src="./_runtime/react-dom.js"></script>
+<script src="./_runtime/support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=Space+Grotesk:wght@500;600&amp;display=swap">
+<style>
+body{margin:0}
+a{color:#3538CD}a:hover{color:#2D31A6}
+</style>
+</helmet>
+<div style="min-height: 1100px; display: flex; flex-wrap: wrap; background: #F6F7F9; font-family: Inter, system-ui, sans-serif; color: #101828">
+<div style="flex: 1 1 232px; background: #FFFFFF; border-right: 1px solid #E4E7EC"><dc-import name="Sidebar" active="settings" hint-size="100%,900px"></dc-import></div>
+<main style="flex: 999 1 560px; min-width: 0; box-sizing: border-box; padding: 32px; display: flex; flex-direction: column; gap: 24px">
+<header style="display: flex; flex-direction: column; gap: 4px">
+<span style="font-size: 13px; color: #5B6474">Settings · Attendance</span>
+<h1 style="margin: 0; font-family: 'Space Grotesk', sans-serif; font-size: 28px; font-weight: 600">Attendance policy and hotspots</h1>
+</header>
+
+<div style="display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start">
+<nav aria-label="Policies" style="flex: 1 1 220px; min-width: 0; background: #FFFFFF; border: 1px solid #E4E7EC; border-radius: 12px; padding: 12px; display: flex; flex-direction: column; gap: 4px">
+<a href="#" aria-current="page" style="display: flex; flex-direction: column; gap: 2px; padding: 12px; border-radius: 8px; background: #EEF0FF; text-decoration: none"><span style="font-size: 14px; font-weight: 600; color: #3538CD">General</span><span style="font-size: 12px; color: #475467">From 30-09-2025 · in 09:00</span></a>
+<a href="#" style="display: flex; flex-direction: column; gap: 2px; padding: 12px; border-radius: 8px; text-decoration: none"><span style="font-size: 14px; font-weight: 600; color: #101828">Management</span><span style="font-size: 12px; color: #5B6474">From 30-09-2025 · no buffer</span></a>
+<button type="button" style="margin-top: 8px; min-height: 44px; border-radius: 8px; border: 1px dashed #98A2B3; background: #FFFFFF; font: inherit; font-size: 14px; font-weight: 600; color: #344054">Add policy</button>
+</nav>
+
+<section aria-labelledby="pol-edit-h" style="flex: 3 1 520px; min-width: 0; background: #FFFFFF; border: 1px solid #E4E7EC; border-radius: 12px; padding: 24px; display: flex; flex-direction: column; gap: 24px">
+<div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px"><h2 id="pol-edit-h" style="margin: 0; font-family: 'Space Grotesk', sans-serif; font-size: 20px; font-weight: 600">General</h2><span style="font-size: 13px; color: #5B6474">Mapped to all staff except Chairman and MD</span></div>
+
+<div aria-label="How an arrival time is flagged" role="img" style="display: flex; flex-direction: column; gap: 8px">
+<div style="display: flex; height: 40px; border-radius: 8px; overflow: hidden; font-size: 13px; font-weight: 600">
+<div style="flex: 3; background: #ECFDF3; color: #067647; display: flex; align-items: center; padding: 0 12px">P Present</div>
+<div style="flex: 2; background: #FFFAEB; color: #B54708; display: flex; align-items: center; padding: 0 12px">D Delay</div>
+<div style="flex: 2; background: #FFF4ED; color: #B93815; display: flex; align-items: center; padding: 0 12px">E Extreme delay</div>
+</div>
+<div style="display: flex; font-size: 12px; color: #475467; font-variant-numeric: tabular-nums"><span style="flex: 3">up to 09:20</span><span style="flex: 2">09:21 – 09:40</span><span style="flex: 2">after 09:40</span></div>
+</div>
+
+<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 16px">
+<div style="display: flex; flex-direction: column; gap: 6px"><label for="p-name" style="font-size: 13px; font-weight: 500; color: #344054">Policy name</label><input id="p-name" type="text" value="General" style="height: 44px; box-sizing: border-box; padding: 0 12px; border: 1px solid #D0D5DD; border-radius: 8px; font: inherit; font-size: 14px"></div>
+<div style="display: flex; flex-direction: column; gap: 6px"><label for="p-eff" style="font-size: 13px; font-weight: 500; color: #344054">Effective from</label><input id="p-eff" type="text" value="30-09-2025" style="height: 44px; box-sizing: border-box; padding: 0 12px; border: 1px solid #D0D5DD; border-radius: 8px; font: inherit; font-size: 14px"></div>
+<div style="display: flex; flex-direction: column; gap: 6px"><label for="p-in" style="font-size: 13px; font-weight: 500; color: #344054">In time</label><input id="p-in" type="text" value="09:00" style="height: 44px; box-sizing: border-box; padding: 0 12px; border: 1px solid #D0D5DD; border-radius: 8px; font: inherit; font-size: 14px"></div>
+<div style="display: flex; flex-direction: column; gap: 6px"><label for="p-hours" style="font-size: 13px; font-weight: 500; color: #344054">Working hours</label><input id="p-hours" type="text" placeholder="hh:mm" style="height: 44px; box-sizing: border-box; padding: 0 12px; border: 1px solid #D0D5DD; border-radius: 8px; font: inherit; font-size: 14px"></div>
+<div style="display: flex; flex-direction: column; gap: 6px"><label for="p-delay" style="font-size: 13px; font-weight: 500; color: #344054">Delay buffer</label><input id="p-delay" type="text" value="00:20" style="height: 44px; box-sizing: border-box; padding: 0 12px; border: 1px solid #D0D5DD; border-radius: 8px; font: inherit; font-size: 14px"></div>
+<div style="display: flex; flex-direction: column; gap: 6px"><label for="p-xdelay" style="font-size: 13px; font-weight: 500; color: #344054">Extreme delay buffer</label><input id="p-xdelay" type="text" value="00:40" style="height: 44px; box-sizing: border-box; padding: 0 12px; border: 1px solid #D0D5DD; border-radius: 8px; font: inherit; font-size: 14px"></div>
+<div style="display: flex; flex-direction: column; gap: 6px"><label for="p-early" style="font-size: 13px; font-weight: 500; color: #344054">Early out time</label><input id="p-early" type="text" placeholder="hh:mm" style="height: 44px; box-sizing: border-box; padding: 0 12px; border: 1px solid #D0D5DD; border-radius: 8px; font: inherit; font-size: 14px"></div>
+<div style="display: flex; flex-direction: column; gap: 6px"><label for="p-break" style="font-size: 13px; font-weight: 500; color: #344054">Break (minutes)</label><input id="p-break" type="text" placeholder="0" style="height: 44px; box-sizing: border-box; padding: 0 12px; border: 1px solid #D0D5DD; border-radius: 8px; font: inherit; font-size: 14px"></div>
+</div>
+
+<fieldset style="margin: 0; padding: 0; border: none; display: flex; flex-direction: column; gap: 4px">
+<legend style="font-size: 13px; font-weight: 500; color: #344054; margin-bottom: 8px">Options</legend>
+<label style="display: flex; gap: 10px; align-items: center; min-height: 40px; font-size: 14px"><input type="checkbox" style="width: 18px; height: 18px">Different in-time per weekday</label>
+<label style="display: flex; gap: 10px; align-items: center; min-height: 40px; font-size: 14px"><input type="checkbox" style="width: 18px; height: 18px">Ignore overtime and deductions</label>
+<label style="display: flex; gap: 10px; align-items: center; min-height: 40px; font-size: 14px"><input type="checkbox" style="width: 18px; height: 18px">Exclude from attendance reports</label>
+<label style="display: flex; gap: 10px; align-items: center; min-height: 40px; font-size: 14px"><input type="checkbox" style="width: 18px; height: 18px">Discard weekend attendance</label>
+</fieldset>
+<div style="display: flex; justify-content: flex-end; gap: 12px; padding-top: 16px; border-top: 1px solid #EAECF0">
+<button type="button" style="height: 44px; padding: 0 18px; border-radius: 8px; border: 1px solid #D0D5DD; background: #FFFFFF; font: inherit; font-size: 14px; font-weight: 600; color: #344054">Cancel</button>
+<button type="button" style="height: 44px; padding: 0 18px; border-radius: 8px; border: none; background: #3538CD; font: inherit; font-size: 14px; font-weight: 600; color: #FFFFFF">Save policy</button>
+</div>
+</section>
+</div>
+
+<section aria-labelledby="hot-h" style="background: #FFFFFF; border: 1px solid #E4E7EC; border-radius: 12px">
+<div style="padding: 20px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px"><div style="display: flex; flex-direction: column; gap: 4px"><h2 id="hot-h" style="margin: 0; font-family: 'Space Grotesk', sans-serif; font-size: 18px; font-weight: 600">Hotspots</h2><span style="font-size: 14px; color: #475467">App check-ins count only inside a hotspot's radius.</span></div><button type="button" style="height: 44px; padding: 0 16px; border-radius: 8px; border: 1px solid #D0D5DD; background: #FFFFFF; font: inherit; font-size: 14px; font-weight: 600; color: #344054">Add hotspot</button></div>
+<div style="overflow-x: auto">
+<table style="width: 100%; border-collapse: collapse; font-size: 14px">
+<thead><tr style="background: #F9FAFB; color: #5B6474; text-align: left">
+<th scope="col" style="padding: 10px 20px; font-weight: 500; font-size: 12px">Hotspot</th>
+<th scope="col" style="padding: 10px 12px; font-weight: 500; font-size: 12px">Address</th>
+<th scope="col" style="padding: 10px 12px; font-weight: 500; font-size: 12px">Latitude, longitude</th>
+<th scope="col" style="padding: 10px 20px; font-weight: 500; font-size: 12px">Radius</th>
+</tr></thead>
+<tbody>
+<tr style="border-top: 1px solid #EAECF0">
+<td style="padding: 14px 20px; font-weight: 500">Head Office</td>
+<td style="padding: 14px 12px; color: #475467">288 (4th Floor) Road 19-C, Kafrul, Dhaka</td>
+<td style="padding: 14px 12px; color: #475467; font-variant-numeric: tabular-nums">23.78434, 90.39371</td>
+<td style="padding: 14px 20px"><label for="r-ho" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)">Head Office radius in metres</label><div style="display: flex; align-items: center; gap: 8px"><input id="r-ho" type="text" value="20" style="width: 72px; height: 40px; box-sizing: border-box; padding: 0 10px; border: 1px solid #D0D5DD; border-radius: 8px; font: inherit; font-size: 14px"><span style="color: #475467">m</span></div></td>
+</tr>
+<tr style="border-top: 1px solid #EAECF0; background: #FFFBFA">
+<td style="padding: 14px 20px; font-weight: 500">Khamarbari Corporation</td>
+<td style="padding: 14px 12px; color: #475467">5250, Bangladesh</td>
+<td style="padding: 14px 12px; color: #475467; font-variant-numeric: tabular-nums">25.69453, 88.88952</td>
+<td style="padding: 14px 20px"><label for="r-kc" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)">Khamarbari Corporation radius in metres</label><div style="display: flex; flex-direction: column; gap: 6px"><div style="display: flex; align-items: center; gap: 8px"><input id="r-kc" type="text" value="0" aria-invalid="true" aria-describedby="r-kc-err" style="width: 72px; height: 40px; box-sizing: border-box; padding: 0 10px; border: 2px solid #D92D20; border-radius: 8px; font: inherit; font-size: 14px"><span style="color: #475467">m</span></div><span id="r-kc-err" style="font-size: 12px; color: #B42318">Must be more than 0 m</span></div></td>
+</tr>
+</tbody>
+</table>
+</div>
+</section>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1100}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

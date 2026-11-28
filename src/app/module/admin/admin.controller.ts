@@ -6,7 +6,7 @@ import { AdminService } from "./admin.service";
 
 const getAllAdmins = catchAsync(
     async (req: Request, res: Response) => {
-        const result = await AdminService.getAllAdmins();
+        const result = await AdminService.getAllAdmins(req.user, req.query.companyId as string | undefined);
 
         sendResponse(res, {
             httpStatusCode: status.OK,
@@ -21,7 +21,7 @@ const getAdminById = catchAsync(
     async (req: Request, res: Response) => {
         const { id } = req.params;
 
-        const admin = await AdminService.getAdminById(id as string);
+        const admin = await AdminService.getAdminById(id as string, req.user);
 
         sendResponse(res, {
             httpStatusCode: status.OK,
@@ -37,7 +37,7 @@ const updateAdmin = catchAsync(
         const { id } = req.params;
         const payload = req.body;
 
-        const updatedAdmin = await AdminService.updateAdmin(id as string, payload);
+        const updatedAdmin = await AdminService.updateAdmin(id as string, payload, req.user);
 
         sendResponse(res, {
             httpStatusCode: status.OK,

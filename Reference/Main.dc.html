@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Dashboard</title>
+<script src="./_runtime/react.js"></script>
+<script src="./_runtime/react-dom.js"></script>
+<script src="./_runtime/support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=Space+Grotesk:wght@500;600&amp;display=swap">
+<style>
+body{margin:0}
+a{color:#3538CD}a:hover{color:#2D31A6}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+</style>
+</helmet>
+<div style="min-height: 1180px; display: flex; flex-wrap: wrap; background: #F6F7F9; font-family: Inter, system-ui, sans-serif; color: #101828">
+<div style="flex: 1 1 232px; background: #FFFFFF; border-right: 1px solid #E4E7EC"><dc-import name="Sidebar" active="dashboard" hint-size="100%,900px"></dc-import></div>
+<main style="flex: 999 1 560px; min-width: 0; box-sizing: border-box; padding: 32px; display: flex; flex-direction: column; gap: 24px">
+<header style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px">
+<div style="display: flex; flex-direction: column; gap: 4px">
+<h1 style="margin: 0; font-family: 'Space Grotesk', sans-serif; font-size: 28px; font-weight: 600">Good morning, Admin</h1>
+<span style="font-size: 14px; color: #5B6474">Tuesday, 24 November 2026 · Head Office</span>
+</div>
+<div style="display: flex; flex-wrap: wrap; gap: 12px; align-items: center">
+<label for="dash-search" class="sr">Search employees and pages</label>
+<input id="dash-search" type="search" placeholder="Search employees, pages…  Ctrl K" style="width: 280px; max-width: 100%; height: 44px; box-sizing: border-box; padding: 0 14px; border: 1px solid #D0D5DD; border-radius: 8px; font: inherit; font-size: 14px; background: #FFFFFF">
+<button type="button" aria-label="Notifications" style="width: 44px; height: 44px; border: 1px solid #D0D5DD; border-radius: 8px; background: #FFFFFF; display: flex; align-items: center; justify-content: center; color: #344054"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9"></path><path d="M10.3 21a1.9 1.9 0 0 0 3.4 0"></path></svg></button>
+<a href="Leave.dc.html" style="height: 44px; display: flex; align-items: center; padding: 0 18px; border-radius: 8px; background: #3538CD; color: #FFFFFF; font-size: 14px; font-weight: 600; text-decoration: none">New leave application</a>
+</div>
+</header>
+
+<section aria-label="Today at a glance" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px">
+<div style="background: #FFFFFF; border: 1px solid #E4E7EC; border-radius: 12px; padding: 20px; display: flex; flex-direction: column; gap: 8px">
+<span style="font-size: 13px; color: #5B6474; font-weight: 500">Present today</span>
+<span style="font-family: 'Space Grotesk', sans-serif; font-size: 36px; font-weight: 600">11<span style="font-size: 18px; color: #5B6474; font-weight: 500"> / 17</span></span>
+<span style="font-size: 13px; color: #067647">Earliest in 08:35</span>
+</div>
+<div style="background: #FFFFFF; border: 1px solid #E4E7EC; border-radius: 12px; padding: 20px; display: flex; flex-direction: column; gap: 8px">
+<span style="font-size: 13px; color: #5B6474; font-weight: 500">Late</span>
+<span style="font-family: 'Space Grotesk', sans-serif; font-size: 36px; font-weight: 600">3</span>
+<span style="font-size: 13px; color: #B54708">2 delay · 1 extreme delay</span>
+</div>
+<div style="background: #FFFFFF; border: 1px solid #E4E7EC; border-radius: 12px; padding: 20px; display: flex; flex-direction: column; gap: 8px">
+<span style="font-size: 13px; color: #5B6474; font-weight: 500">Absent</span>
+<span style="font-family: 'Space Grotesk', sans-serif; font-size: 36px; font-weight: 600">3</span>
+<span style="font-size: 13px; color: #B42318">No punch, no leave</span>
+</div>
+<div style="background: #FFFFFF; border: 1px solid #E4E7EC; border-radius: 12px; padding: 20px; display: flex; flex-direction: column; gap: 8px">
+<span style="font-size: 13px; color: #5B6474; font-weight: 500">On leave or visit</span>
+<span style="font-family: 'Space Grotesk', sans-serif; font-size: 36px; font-weight: 600">0</span>
+<span style="font-size: 13px; color: #5B6474">None tomorrow either</span>
+</div>
+</section>
+
+<div style="display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start">
+<section aria-labelledby="today-h" style="flex: 2 1 560px; min-width: 0; background: #FFFFFF; border: 1px solid #E4E7EC; border-radius: 12px; display: flex; flex-direction: column">
+<div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding: 20px 20px 16px">
+<h2 id="today-h" style="margin: 0; font-family: 'Space Grotesk', sans-serif; font-size: 18px; font-weight: 600">Today's attendance</h2>
+<div role="group" aria-label="Filter by status" style="display: flex; flex-wrap: wrap; gap: 8px">
+<sc-for list="{{filters}}" as="f" hint-placeholder-count="4">
+<button type="button" onClick="{{f.pick}}" aria-pressed="{{f.pressed}}" style="{{f.style}}">{{f.label}} · {{f.count}}</button>
+</sc-for>
+</div>
+</div>
+<div style="overflow-x: auto">
+<table style="width: 100%; border-collapse: collapse; font-size: 14px">
+<thead>
+<tr style="background: #F9FAFB; color: #5B6474; text-align: left">
+<th scope="col" style="padding: 10px 20px; font-weight: 500; font-size: 12px">Employee</th>
+<th scope="col" style="padding: 10px 12px; font-weight: 500; font-size: 12px">Designation</th>
+<th scope="col" style="padding: 10px 12px; font-weight: 500; font-size: 12px">In</th>
+<th scope="col" style="padding: 10px 12px; font-weight: 500; font-size: 12px">Out</th>
+<th scope="col" style="padding: 10px 20px; font-weight: 500; font-size: 12px">Status</th>
+</tr>
+</thead>
+<tbody>
+<sc-for list="{{rows}}" as="r" hint-placeholder-count="8">
+<tr style="border-top: 1px solid #EAECF0">
+<td style="padding: 10px 20px"><div style="display: flex; align-items: center; gap: 10px"><span aria-hidden="true" style="width: 32px; height: 32px; border-radius: 50%; background: #EEF0FF; color: #3538CD; display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 600; flex: none">{{r.initials}}</span><span style="font-weight: 500">{{r.name}}</span></div></td>
+<td style="padding: 10px 12px; color: #475467">{{r.role}}</td>
+<td style="padding: 10px 12px; font-variant-numeric: tabular-nums">{{r.inTime}}</td>
+<td style="padding: 10px 12px; color: #5B6474">—</td>
+<td style="padding: 10px 20px"><span style="{{r.chip}}">{{r.flag}} · {{r.status}}</span></td>
+</tr>
+</sc-for>
+</tbody>
+</table>
+</div>
+<div style="padding: 14px 20px; border-top: 1px solid #EAECF0; display: flex; justify-content: space-between; align-items: center; font-size: 14px">
+<span style="color: #5B6474">Showing {{shown}} of 17 · no out-punches yet</span>
+<a href="Attendance.dc.html" style="font-weight: 600; text-decoration: none">Open daily attendance</a>
+</div>
+</section>
+
+<div style="flex: 1 1 300px; min-width: 0; display: flex; flex-direction: column; gap: 24px">
+<section aria-labelledby="inbox-h" style="background: #FFFFFF; border: 1px solid #E4E7EC; border-radius: 12px; padding: 20px; display: flex; flex-direction: column; gap: 16px">
+<div style="display: flex; justify-content: space-between; align-items: center">
+<h2 id="inbox-h" style="margin: 0; font-family: 'Space Grotesk', sans-serif; font-size: 18px; font-weight: 600">Approvals inbox</h2>
+<span style="font-size: 12px; font-weight: 600; color: #067647; background: #ECFDF3; padding: 4px 10px; border-radius: 999px">All clear</span>
+</div>
+<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; font-size: 14px">
+<div style="display: flex; justify-content: space-between; padding: 10px 12px; background: #F9FAFB; border-radius: 8px"><span style="color: #475467">Leave</span><span style="font-weight: 600">0</span></div>
+<div style="display: flex; justify-content: space-between; padding: 10px 12px; background: #F9FAFB; border-radius: 8px"><span style="color: #475467">Visit</span><span style="font-weight: 600">0</span></div>
+<div style="display: flex; justify-content: space-between; padding: 10px 12px; background: #F9FAFB; border-radius: 8px"><span style="color: #475467">Attendance</span><span style="font-weight: 600">0</span></div>
+<div style="display: flex; justify-content: space-between; padding: 10px 12px; background: #F9FAFB; border-radius: 8px"><span style="color: #475467">Reconciliation</span><span style="font-weight: 600">0</span></div>
+<div style="display: flex; justify-content: space-between; padding: 10px 12px; background: #F9FAFB; border-radius: 8px"><span style="color: #475467">Advance salary</span><span style="font-weight: 600">0</span></div>
+<div style="display: flex; justify-content: space-between; padding: 10px 12px; background: #F9FAFB; border-radius: 8px"><span style="color: #475467">Claims</span><span style="font-weight: 600">0</span></div>
+</div>
+</section>
+
+<section aria-labelledby="warn-h" style="background: #FFFAEB; border: 1px solid #FEC84B; border-radius: 12px; padding: 20px; display: flex; flex-direction: column; gap: 10px">
+<h2 id="warn-h" style="margin: 0; font-size: 15px; font-weight: 600; color: #7A2E0E; display: flex; align-items: center; gap: 8px"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"></path><path d="M12 9v4M12 17h.01"></path></svg>Setup needs attention</h2>
+<p style="margin: 0; font-size: 14px; color: #7A2E0E; line-height: 1.5">The Khamarbari Corporation hotspot has a 0 m radius, so staff there can't check in from the app.</p>
+<a href="Policy.dc.html" style="font-size: 14px; font-weight: 600; color: #7A2E0E">Fix hotspot radius</a>
+</section>
+</div>
+</div>
+
+<div style="display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start">
+<section aria-labelledby="bal-h" style="flex: 1 1 420px; min-width: 0; background: #FFFFFF; border: 1px solid #E4E7EC; border-radius: 12px; padding: 20px; display: flex; flex-direction: column; gap: 16px">
+<div style="display: flex; justify-content: space-between; align-items: baseline">
+<h2 id="bal-h" style="margin: 0; font-family: 'Space Grotesk', sans-serif; font-size: 18px; font-weight: 600">Lowest leave balances</h2>
+<span style="font-size: 13px; color: #5B6474">Permanent group · 23 days a year</span>
+</div>
+<sc-for list="{{balances}}" as="b" hint-placeholder-count="4">
+<div style="display: flex; flex-direction: column; gap: 6px">
+<div style="display: flex; justify-content: space-between; font-size: 14px"><span style="font-weight: 500">{{b.name}}</span><span style="color: #475467">{{b.left}} left · {{b.taken}} taken</span></div>
+<div aria-hidden="true" style="height: 8px; background: #EAECF0; border-radius: 999px; overflow: hidden"><div style="{{b.bar}}"></div></div>
+</div>
+</sc-for>
+</section>
+<section aria-labelledby="notice-h" style="flex: 1 1 420px; min-width: 0; background: #FFFFFF; border: 1px solid #E4E7EC; border-radius: 12px; padding: 20px; display: flex; flex-direction: column; gap: 4px">
+<h2 id="notice-h" style="margin: 0 0 12px; font-family: 'Space Grotesk', sans-serif; font-size: 18px; font-weight: 600">Notices</h2>
+<a href="#" style="display: flex; justify-content: space-between; gap: 12px; padding: 12px 0; border-bottom: 1px solid #EAECF0; text-decoration: none; color: #101828; font-size: 14px"><span style="font-weight: 500">HR_Policy</span><span style="color: #5B6474">21 Jul 2026</span></a>
+<a href="#" style="display: flex; justify-content: space-between; gap: 12px; padding: 12px 0; border-bottom: 1px solid #EAECF0; text-decoration: none; color: #101828; font-size: 14px"><span style="font-weight: 500">Ethics</span><span style="color: #5B6474">11 Jun 2026</span></a>
+<a href="#" style="display: flex; justify-content: space-between; gap: 12px; padding: 12px 0; border-bottom: 1px solid #EAECF0; text-decoration: none; color: #101828; font-size: 14px"><span style="font-weight: 500">Values, Policies &amp; Develop</span><span style="color: #5B6474">11 Jun 2026</span></a>
+<a href="#" style="display: flex; justify-content: space-between; gap: 12px; padding: 12px 0; text-decoration: none; color: #101828; font-size: 14px"><span style="font-weight: 500">What we should do — Action Plan (from Chairman)</span><span style="color: #5B6474; flex: none">11 Jun 2026</span></a>
+</section>
+</div>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1180}}'>
+class Component extends DCLogic {
+constructor(props) { super(props); this.state = { filter: 'all' }; }
+renderVals() {
+const people = [
+['Mahabub Hossan','Supervisor','—','A'],['Md Ahosaduj Jaman','Chairman','—','A'],['Md Mehedi Hasan','Managing Director','—','A'],
+['Nashir Uddin Rubel','Driver','09:51','E'],['Swo Kabir Hossain Mirda','Sales Manager','09:26','D'],['Md Rasel Mia','Sub Assistant Engineer','09:25','D'],
+['All Shahariar','Sales Executive','08:55','P'],['Md. Mizanur Rahman','HR, Admin & Accts','08:55','P'],['Md Monjurul Islam','Assistant Manager (Tender)','08:47','P'],
+['Abdur Rashid','Operation Manager','09:00','P'],['Rubel Rana','Not Defined','09:10','P'],['Sadman Abrar Chowdhury','Assistant Manager (Civil)','09:04','P'],
+['Md. Monirul Islam','Supervisor','08:35','P'],['Md Ismail Hossain','Sub Assistant Engineer','09:02','P'],['Sabbir Khandoker','Driver','09:19','P'],
+['Engr. Md Jahangir Alam','Sub Assistant Engineer','08:55','P'],['Abul Hossain Chowdhury','Sub Assistant Engineer','08:35','P']];
+const meta = { P: ['Present','#067647','#ECFDF3'], D: ['Delay','#B54708','#FFFAEB'], E: ['Extreme delay','#B93815','#FFF4ED'], A: ['Absent','#B42318','#FEF3F2'] };
+const groups = { all: ['P','D','E','A'], present: ['P'], late: ['D','E'], absent: ['A'] };
+const f = this.state.filter;
+const all = people.map(([name, role, inTime, flag]) => ({ name, role, inTime, flag, status: meta[flag][0],
+initials: name.replace(/^(Md\.?|Engr\.?)\s+/,'').split(' ').slice(0,2).map((w) => w[0]).join(''),
+chip: 'display: inline-block; padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; white-space: nowrap; color: ' + meta[flag][1] + '; background: ' + meta[flag][2] }));
+const filtered = all.filter((r) => groups[f].includes(r.flag));
+const rows = f === 'all' ? filtered.slice(0, 8) : filtered;
+const defs = [['all','All'],['present','Present'],['late','Late'],['absent','Absent']];
+const filters = defs.map(([k, label]) => ({ label, count: all.filter((r) => groups[k].includes(r.flag)).length, pressed: f === k ? 'true' : 'false',
+style: 'min-height: 36px; padding: 0 14px; border-radius: 999px; font: inherit; font-size: 13px; font-weight: 500; cursor: pointer; border: 1px solid ' + (f === k ? '#3538CD' : '#D0D5DD') + '; background: ' + (f === k ? '#EEF0FF' : '#FFFFFF') + '; color: ' + (f === k ? '#3538CD' : '#344054'),
+pick: () => this.setState({ filter: k }) }));
+const balances = [['All Shahariar',3,2],['Swo Kabir Hossain Mirda',3,3],['Md. Monirul Islam',4,4],['Abul Hossain Chowdhury',7,2]].map(([name, left, taken]) => ({ name, left, taken,
+bar: 'height: 8px; border-radius: 999px; background: ' + (left <= 3 ? '#E04F16' : '#3538CD') + '; width: ' + Math.round(left / 23 * 100) + '%' }));
+return { rows, filters, balances, shown: rows.length };
+}
+}
+</script>
+</body>
+</html>

@@ -1,8 +1,8 @@
 enum Role {
-  SUPER_ADMIN
-  ADMIN
-  DOCTOR
-  PATIENT
+  SUPER_ADMIN // platform owner — manages companies (tenants)
+  ADMIN // company admin — "Admin [System]" user category
+  HR_MANAGER // HR staff — manages employees & org setup inside a company
+  EMPLOYEE // app user — punches, applies for leave, views payslip
 }
 
 enum UserStatus {
@@ -28,14 +28,81 @@ enum BloodGroup {
   O_NEGATIVE
 }
 
-enum AppointmentStatus {
-  SCHEDULED
-  INPROGRESS
-  COMPLETED
-  CANCELED
+enum MaritalStatus {
+  SINGLE
+  MARRIED
+  DIVORCED
+  WIDOWED
 }
 
-enum PaymentStatus {
-  PAID
-  UNPAID
+// Job status lifecycle (EMP-3). Codes in the live system: A, C, N, L, M, T, D, X, R
+enum JobStatus {
+  ACTIVE
+  CONFIRMED
+  NON_CONFIRM
+  RELEASED
+  RETIREMENT
+  TERMINATION
+  DISMISSED
+  EXPIRED
+  NOT_IN_SERVICE
+}
+
+// ───────────── Attendance ─────────────
+
+// Daily attendance flag (spec 5.1 / 7). W = weekend (policy day type WEEKEND)
+enum AttendanceFlag {
+  P // Present
+  D // Delay
+  E // Extreme delay
+  A // Absent
+  L // Leave (full day)
+  LFH // Leave 1st half
+  LSH // Leave 2nd half
+  HL // Hourly leave
+  V // Visit
+  H // Holiday
+  W // Weekend
+}
+
+enum PunchType {
+  IN
+  OUT
+}
+
+enum PunchSource {
+  APP
+  DEVICE
+  UPLOAD
+  MANUAL
+}
+
+// attendance approval status (spec 7): Pending, Approved, Rejected, Discarded
+enum AttendanceApprovalStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  DISCARDED
+}
+
+enum DayType {
+  WORKING
+  WEEKEND
+}
+
+// shared request lifecycle (reconciliation, leave; visit / advance later)
+enum RequestStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  CANCELLED
+}
+
+// ───────────── Leave ─────────────
+
+// part of the day a leave covers (half day only for single-day leave)
+enum LeaveDayType {
+  FULL
+  FIRST_HALF // -> attendance flag LFH
+  SECOND_HALF // -> attendance flag LSH
 }

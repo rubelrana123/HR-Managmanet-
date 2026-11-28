@@ -1,0 +1,53 @@
+// Tenant. One sub-domain per company (e.g. roottop.pihr.xyz); every business row carries companyId.
+model Company {
+  id                       String    @id @default(uuid(7))
+  name                     String
+  subDomain                String    @unique
+  logoUrl                  String?
+  faviconUrl               String?
+  address                  String?
+  contactEmail             String?
+  contactNumber            String?
+  footerContactInfo        String?
+  dateFormat               String    @default("DD-MM-YYYY")
+  // default office time zone (IANA); a branch can override it
+  timeZone                 String    @default("Asia/Dhaka")
+  employeeCodeAutoGenerate Boolean   @default(false)
+  serviceExpiryDate        DateTime?
+  paymentReminderStartDate DateTime?
+  isDeleted                Boolean   @default(false)
+  deletedAt                DateTime?
+  createdAt                DateTime  @default(now())
+  updatedAt                DateTime  @updatedAt
+
+  users        User[]
+  admins       Admin[]
+  branches     Branch[]
+  departments  Department[]
+  designations Designation[]
+  employees    Employee[]
+
+  // attendance
+  attendancePolicies        AttendancePolicy[]
+  attendancePolicyMappings  AttendancePolicyMapping[]
+  holidays                  Holiday[]
+  hotspots                  Hotspot[]
+  attendancePunches         AttendancePunch[]
+  dailyAttendances          DailyAttendance[]
+  attendanceReconciliations AttendanceReconciliation[]
+  attendanceDeletions       AttendanceDeletion[]
+  attendanceConfiguration   AttendanceConfiguration?
+
+  // leave
+  leaveTypes        LeaveType[]
+  leaveBalances     LeaveBalance[]
+  leaveApplications LeaveApplication[]
+
+  // tracking
+  locationPings     LocationPing[]
+  fieldVisits       FieldVisit[]
+  visitApplications VisitApplication[]
+
+  @@index([isDeleted])
+  @@map("companies")
+}

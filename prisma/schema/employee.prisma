@@ -1,0 +1,77 @@
+// Core employee record (EMP-1 "Info" tab + org placement).
+// Family, education, documents, bank accounts etc. will be added as separate tables later.
+model Employee {
+  id           String @id @default(uuid(7))
+  employeeCode String
+
+  firstName     String
+  middleName    String?
+  lastName      String?
+  email         String         @unique
+  mobileNumber  String?
+  profilePhoto  String?
+  gender        Gender
+  dateOfBirth   DateTime?      @db.Date
+  joinDate      DateTime       @db.Date
+  nidOrSsn      String?
+  nationality   String?
+  maritalStatus MaritalStatus?
+  bloodGroup    BloodGroup?
+  religion      String?
+
+  jobStatus         JobStatus @default(ACTIVE)
+  isForeigner       Boolean   @default(false)
+  hideInDirectory   Boolean   @default(false)
+  // Tracking.docx "Tracking Enabled Employee": location is recorded only while checked in
+  isTrackingEnabled Boolean   @default(true)
+  separationDate    DateTime? @db.Date
+
+  isDeleted Boolean   @default(false)
+  deletedAt DateTime?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  //relations
+  userId String @unique
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+
+  companyId String
+  company   Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  branchId String?
+  branch   Branch? @relation(fields: [branchId], references: [id], onDelete: SetNull)
+
+  departmentId String?
+  department   Department? @relation(fields: [departmentId], references: [id], onDelete: SetNull)
+
+  designationId String?
+  designation   Designation? @relation(fields: [designationId], references: [id], onDelete: SetNull)
+
+  // supervisor link → drives organogram & approval hierarchy
+  supervisorId String?
+  supervisor   Employee?  @relation("EmployeeSupervisor", fields: [supervisorId], references: [id], onDelete: SetNull)
+  subordinates Employee[] @relation("EmployeeSupervisor")
+
+  // attendance
+  attendancePolicyMappings  AttendancePolicyMapping[]
+  attendancePunches         AttendancePunch[]
+  dailyAttendances          DailyAttendance[]
+  attendanceReconciliations AttendanceReconciliation[]
+  attendanceDeletions       AttendanceDeletion[]
+
+  // leave
+  leaveBalances     LeaveBalance[]
+  leaveApplications LeaveApplication[]
+
+  // tracking
+  locationPings     LocationPing[]
+  fieldVisits       FieldVisit[]
+  visitApplications VisitApplication[]
+
+  @@unique([companyId, employeeCode])
+  @@index([companyId, isDeleted])
+  @@index([branchId])
+  @@index([departmentId])
+  @@index([supervisorId])
+  @@map("employees")
+}

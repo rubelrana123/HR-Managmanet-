@@ -1,0 +1,906 @@
+# RootTOP HR Management — API Guide
+
+This file explains what the backend can do. For each feature it lists the endpoints, who can call them, and example requests.
+It is updated every time a feature is added or changed. The newest changes are listed under [Changelog](#changelog).
+
+- **Stack:** Express 5, Prisma 7 (PostgreSQL), better-auth, Zod 4
+- **Base URL (local):** `http://localhost:5000/api/v1`
+- **Health check:** `GET http://localhost:5000/` → `{ "success": true, "message": "API is working" }`
+
+---
+
+## Contents
+
+1. [Changelog](#changelog)
+2. [Getting started](#getting-started)
+3. [How the API works](#how-the-api-works)
+4. [Auth](#1-auth)
+5. [Users (create accounts)](#2-users-create-accounts)
+6. [Companies](#3-companies)
+7. [Admins](#4-admins)
+8. [Branches](#5-branches)
+9. [Departments](#6-departments)
+10. [Designations](#7-designations)
+11. [Employees](#8-employees)
+12. [Attendance policies & mappings](#9-attendance-policies--mappings)
+13. [Holidays](#10-holidays)
+14. [Hotspots (geofence)](#11-hotspots-geofence)
+15. [Attendance](#12-attendance)
+16. [Attendance reconciliation](#13-attendance-reconciliation)
+17. [Leave types](#14-leave-types)
+18. [Leave applications & balances](#15-leave-applications--balances)
+19. [Employee tracking](#16-employee-tracking)
+20. [Field visits](#17-field-visits)
+21. [Visit applications](#18-visit-applications)
+20. [Demo: full walkthrough](#demo-full-walkthrough)
+21. [Not built yet](#not-built-yet)
+
+---
+
+## Changelog
+
+| Date | What changed |
+|---|---|
+| 2026-11-28 | **Punch rule:** inside an office zone → `APPROVED` automatically; outside every zone (or no zone) → always `PENDING` for approval. Out-of-range punches are no longer refused, and branch remote-attendance settings no longer auto-approve them. |
+| 2026-11-28 | `PATCH /leaves/my/:id`: employees edit their own pending leave application; `GET /leaves/my/preview` accepts `excludeId`. |
+| 2026-11-26 | **Visit applications** (reference LV-2): `/visit-applications` (apply, my, cancel, approver queue, approve / reject). Approved days get attendance flag **V** (spec 5.1 rule 3); approving recomputes past days. `GET /attendance/my/today` returns `visitApplication`. Migration `*_visit_applications`. See [section 18](#18-visit-applications). |
+| 2026-11-26 | **Field visits:** `POST /visits/start`, `POST /visits/end`, `GET /visits/my`, `GET /visits` (see [section 17](#17-field-visits)). Checking out ends a visit still running. `/tracking/live` returns each employee's `visit` in progress; timeline stops carry the `visit` that happened there. Migration `*_field_visits`. `npm run setup:roottop` sets up the roottop company (admin, Head Office zone at Mohakhali DOHS, 9-6 policy with Friday off, leave types). |
+| 2026-11-26 | **Office time zone:** `companies.timeZone` (default `Asia/Dhaka`) is the company default; `branches.timeZone` is now optional (null = follow the company) and is validated as an IANA name. Migration `*_office_time_zone` (existing `Asia/Dhaka` branches now follow the company). `GET /auth/me` returns `officeTimeZone`. Dashboard "today", default date ranges and the leave year use the company zone instead of a fixed one. |
+| 2026-11-26 | **Timeline** (Google-Timeline style): `GET /tracking/timeline/:employeeId` and `GET /tracking/my/timeline` turn a day of points into stops and trips (walking / rickshaw-cycle / vehicle), name stops from office zones, check-in addresses or OpenStreetMap, and total distance and time per travel type. New table `place_cache` (migration `*_timeline_place_cache`). `npm run seed:demo-route` writes a demo day of points. |
+| 2026-11-26 | **Employee tracking** (Reference/Tracking.docx): the app sends GPS points while the employee is checked in; admins and supervisors see the last location of everyone and one employee's route for a day; tracking can be turned off per employee. New table `location_pings`, new column `employees.isTrackingEnabled` (default on). Migration `*_employee_tracking`. CORS now also allows `http://localhost:8081` (Expo web). See [section 16](#16-employee-tracking). |
+| 2026-11-24 | `GET /auth/me`: `employee._count.subordinates` (direct reports that aren't deleted). The app shows the supervisor approvals inbox when it is above 0. |
+| 2026-11-24 | **Leave module:** leave types, per-year balances (entitlement, carry-forward, adjustment), apply with working-day count and preview, cancel, approval queue for HR and supervisors. Approved leave now sets the attendance flags `L` / `LFH` / `LSH`. Migration `20261124120000_leave_module`. `GET /attendance/my/today` now also returns `leave`. |
+| 2026-11-24 | Created this guide, covering every feature built so far (listed below). |
+| 2026-11-24 | **Attendance module:** policies + weekday rules + mappings, holidays, hotspots, mobile punch with geofence, out-of-zone approvals, daily attendance engine, manual entry/edit/delete, reconciliation requests, configuration, today/summary/missed dashboards. |
+| 2026-11-24 | **Core HR:** login (cookies for web, headers for mobile), admin/HR-created accounts (no public sign-up), admin password reset, companies (multi-tenant), admins, branches, departments, designations, employees. |
+| 2026-11-24 | **Removed:** Google login and all email sending (OTP, forgot password). |
+
+> When something new is built, add a row at the top of this table and document its endpoints in a section below.
+
+---
+
+## Getting started
+
+```bash
+# 1. .env must have a working DATABASE_URL, for example:
+#    DATABASE_URL="postgresql://postgres:<password>@localhost:5433/hr_management?schema=public"
+# 2. create the tables
+bunx prisma migrate dev
+# 3. run the server (http://localhost:5000)
+pnpm dev        # or: bun run dev
+```
+
+If `SUPER_ADMIN_EMAIL` and `SUPER_ADMIN_PASSWORD` are set in `.env`, the platform **SUPER_ADMIN** account is created on first start. Log in with that account to begin. Anyone can log in, but nobody can sign up: Super admins, Admins and HR create all other accounts.
+
+---
+
+## How the API works
+
+### Roles
+
+| Role | Who | Main powers |
+|---|---|---|
+| `SUPER_ADMIN` | Platform owner | Manages companies and company admins. Has **no company**, so passes `companyId` when acting inside one. |
+| `ADMIN` | Company admin | Full control inside their own company. |
+| `HR_MANAGER` | HR staff | Manages employees, org setup and attendance inside their company. |
+| `EMPLOYEE` | Staff (mobile app) | Punches in and out, views own attendance, requests reconciliation. |
+
+**Supervisor** is not a role. An employee becomes a supervisor when other employees have `supervisorId` set to them. Supervisors (role `EMPLOYEE`) can see and approve attendance for their **direct subordinates only**.
+
+### Multi-tenancy (`companyId`)
+
+- Every record belongs to a company.
+- `ADMIN`, `HR_MANAGER` and `EMPLOYEE` are locked to their own company. If they send a `companyId`, it is ignored.
+- `SUPER_ADMIN` must send `companyId` when creating something (in the body), and can filter lists by company with `?companyId=` in the query.
+
+### Authentication
+
+After login, every protected request needs **two tokens**:
+
+| Client | How to send them |
+|---|---|
+| **Web** (browser) | Login sets cookies automatically: `accessToken`, `refreshToken`, `better-auth.session_token`. Send requests with `credentials: "include"`. |
+| **Mobile** | Send headers: `Authorization: Bearer <accessToken>` and `x-session-token: <token>`. For `/auth/refresh-token`, send `{ "refreshToken": "..." }` in the body. |
+
+When a session is close to expiring (less than 20% of its time left), responses include `X-Session-Refresh: true`, `X-Session-Expires-At` and `X-Time-Remaining`. Call `/auth/refresh-token` when you see them.
+
+### Response format
+
+Success:
+```json
+{
+  "success": true,
+  "message": "Branch created successfully",
+  "meta": { "page": 1, "limit": 10, "total": 42, "totalPages": 5 },
+  "data": { }
+}
+```
+`meta` only appears on paginated lists.
+
+Error (validation, auth, not found, duplicates, and so on):
+```json
+{
+  "success": false,
+  "message": "Branch name must be at least 2 characters",
+  "errorSources": [{ "path": "name", "message": "Branch name must be at least 2 characters" }]
+}
+```
+
+Common status codes: `400` bad input, `401` not logged in or session expired, `403` wrong role or wrong company, `404` not found, `409` duplicate or conflict.
+
+### Formats
+
+| Thing | Format | Example |
+|---|---|---|
+| Date | `YYYY-MM-DD` | `2026-11-24` |
+| Time | `HH:mm` (24h) | `09:00`, `18:30` |
+| Weekday | `0`–`6`, where `0` = Sunday | Friday = `5`, Saturday = `6` |
+| IDs | UUID | `3f1c...` |
+| Pagination | `?page=1&limit=10` (max 100) | |
+| Time zone | Per branch, default `Asia/Dhaka` | |
+
+---
+
+## 1. Auth
+
+Path: `/auth`
+
+| Method | Path | Who | What it does |
+|---|---|---|---|
+| POST | `/auth/login` | Public | Log in with email and password |
+| GET | `/auth/me` | Any logged-in user | Own profile (with employee/admin details) |
+| POST | `/auth/refresh-token` | Has a refresh token | Get new tokens |
+| POST | `/auth/change-password` | Any logged-in user | Change own password |
+| POST | `/auth/logout` | Any logged-in user | End the session and clear cookies |
+
+There is no public register route. The better-auth routes under `/api/auth/*` are blocked, except `get-session` and `sign-out`.
+
+**Login**
+```http
+POST /api/v1/auth/login
+Content-Type: application/json
+
+{ "email": "superadmin@roottop.com", "password": "change-me-123" }
+```
+```json
+{
+  "success": true,
+  "message": "User logged in successfully",
+  "data": {
+    "token": "<session token → x-session-token>",
+    "accessToken": "<jwt → Authorization: Bearer>",
+    "refreshToken": "<jwt>",
+    "user": { "id": "...", "email": "superadmin@roottop.com", "role": "SUPER_ADMIN" }
+  }
+}
+```
+
+**Change password**
+```json
+POST /api/v1/auth/change-password
+{ "currentPassword": "change-me-123", "newPassword": "NewPass#2026" }
+```
+Passwords must be 6–20 characters.
+
+**Refresh (mobile)**
+```json
+POST /api/v1/auth/refresh-token
+x-session-token: <token>
+
+{ "refreshToken": "<refreshToken>" }
+```
+
+---
+
+## 2. Users (create accounts)
+
+Path: `/users`
+
+| Method | Path | Who | What it does |
+|---|---|---|---|
+| POST | `/users/create-admin` | SUPER_ADMIN | Create a company `ADMIN` or another `SUPER_ADMIN` |
+| POST | `/users/create-employee` | SUPER_ADMIN, ADMIN, HR_MANAGER | Create an `EMPLOYEE` (default) or `HR_MANAGER` with an employee profile |
+| PATCH | `/users/:userId/reset-password` | SUPER_ADMIN, ADMIN, HR_MANAGER | Set a user's password and log them out everywhere |
+
+Accounts created this way are marked email-verified. No email is sent.
+
+**Create a company admin**
+```json
+POST /api/v1/users/create-admin
+{
+  "password": "Admin#123",
+  "role": "ADMIN",
+  "companyId": "<companyId>",
+  "admin": {
+    "name": "Rahim Uddin",
+    "email": "admin@roottop.com",
+    "contactNumber": "01711000000"
+  }
+}
+```
+`companyId` is required when `role` is `ADMIN`.
+
+**Create an employee**
+```json
+POST /api/v1/users/create-employee
+{
+  "password": "Emp#1234",
+  "role": "EMPLOYEE",
+  "employee": {
+    "employeeCode": "RT-0001",
+    "firstName": "Karim",
+    "lastName": "Hossain",
+    "email": "karim@roottop.com",
+    "mobileNumber": "01811000000",
+    "gender": "MALE",
+    "joinDate": "2026-01-01",
+    "jobStatus": "ACTIVE",
+    "branchId": "<branchId>",
+    "departmentId": "<departmentId>",
+    "designationId": "<designationId>",
+    "supervisorId": "<employeeId of supervisor>"
+  }
+}
+```
+Required: `password`, `employeeCode`, `firstName`, `email`, `gender`, `joinDate`. A SUPER_ADMIN also sends `companyId`.
+
+Allowed values: `gender` = `MALE | FEMALE | OTHER`. `jobStatus` = `ACTIVE | CONFIRMED | NON_CONFIRM | RELEASED | RETIREMENT | TERMINATION | DISMISSED | EXPIRED | NOT_IN_SERVICE`. `bloodGroup` = `A_POSITIVE … O_NEGATIVE`. `maritalStatus` = `SINGLE | MARRIED | DIVORCED | WIDOWED`.
+
+**Reset a password**
+```json
+PATCH /api/v1/users/<userId>/reset-password
+{ "newPassword": "Temp#5678" }
+```
+
+---
+
+## 3. Companies
+
+Path: `/companies`. Each company is one tenant.
+
+| Method | Path | Who |
+|---|---|---|
+| POST | `/companies` | SUPER_ADMIN |
+| GET | `/companies` | SUPER_ADMIN |
+| GET | `/companies/:id` | SUPER_ADMIN, ADMIN, HR_MANAGER (own company only) |
+| PATCH | `/companies/:id` | SUPER_ADMIN, ADMIN (own company only) |
+| DELETE | `/companies/:id` | SUPER_ADMIN |
+
+```json
+POST /api/v1/companies
+{
+  "name": "RootTOP Ltd",
+  "subDomain": "roottop",
+  "address": "Dhaka, Bangladesh",
+  "contactEmail": "info@roottop.com",
+  "contactNumber": "01700000000",
+  "dateFormat": "DD/MM/YYYY",
+  "timeZone": "Asia/Dhaka",
+  "employeeCodeAutoGenerate": false
+}
+```
+`subDomain` may only contain lowercase letters, numbers and `-`. Other optional fields: `logoUrl`, `faviconUrl`, `footerContactInfo`, `serviceExpiryDate`, `paymentReminderStartDate`.
+
+`timeZone` is the **default office time zone** (IANA name, default `Asia/Dhaka`). An unknown name is rejected with 400. A company ADMIN changes it with `PATCH /companies/:id { "timeZone": "Asia/Dhaka" }`.
+
+---
+
+## 4. Admins
+
+Path: `/admins`. To create an admin, use `POST /users/create-admin`.
+
+| Method | Path | Who |
+|---|---|---|
+| GET | `/admins` (`?companyId=` for SUPER_ADMIN) | ADMIN (own company), SUPER_ADMIN (all) |
+| GET | `/admins/:id` | ADMIN, SUPER_ADMIN |
+| PATCH | `/admins/:id` | SUPER_ADMIN |
+| DELETE | `/admins/:id` | SUPER_ADMIN |
+
+```json
+PATCH /api/v1/admins/<id>
+{ "admin": { "name": "Rahim U.", "contactNumber": "01711000001" } }
+```
+
+---
+
+## 5. Branches
+
+Path: `/branches`
+
+| Method | Path | Who |
+|---|---|---|
+| POST | `/branches` | SUPER_ADMIN, ADMIN, HR_MANAGER |
+| GET | `/branches` (`?companyId=`) | managers + EMPLOYEE |
+| GET | `/branches/:id` | managers + EMPLOYEE |
+| PATCH | `/branches/:id` | SUPER_ADMIN, ADMIN, HR_MANAGER |
+| DELETE | `/branches/:id` | SUPER_ADMIN, ADMIN |
+
+In this guide, **managers** means SUPER_ADMIN, ADMIN and HR_MANAGER.
+
+```json
+POST /api/v1/branches
+{
+  "name": "Head Office",
+  "isHeadOffice": true,
+  "allowRemoteAttendance": true,
+  "requiredRemoteAttendanceApproval": true,
+  "allowRadius": 100,
+  "address": "Gulshan-1, Dhaka"
+}
+```
+- `allowRemoteAttendance`: whether employees can punch from outside a hotspot.
+- `requiredRemoteAttendanceApproval`: if true, those outside punches wait for approval.
+- `timeZone` (optional): only for a branch in another time zone, e.g. `"Asia/Dubai"`. Leave it out or send `null` to follow the company time zone.
+
+**Office time zone rule:** an employee's office clock is their branch's `timeZone`, else the company's, else `Asia/Dhaka`. It decides the attendance day, policy in/out times, late marks, "today", the leave year and the tracking timeline day. `GET /auth/me` returns it as `officeTimeZone`, and the app shows every time in it.
+
+---
+
+## 6. Departments
+
+Path: `/departments`. Access is the same as branches.
+
+```json
+POST /api/v1/departments
+{ "code": "IT", "name": "Information Technology", "description": "Software & infra", "isActive": true }
+```
+
+---
+
+## 7. Designations
+
+Path: `/designations`. Access is the same as branches.
+
+```json
+POST /api/v1/designations
+{ "code": "SE", "name": "Software Engineer", "shortName": "SE", "position": 5, "isActive": true }
+```
+`position` sets the rank used for sorting.
+
+---
+
+## 8. Employees
+
+Path: `/employees`. To create an employee, use `POST /users/create-employee`. For your own profile, use `GET /auth/me`.
+
+| Method | Path | Who |
+|---|---|---|
+| GET | `/employees` | managers |
+| GET | `/employees/:id` | managers |
+| PATCH | `/employees/:id` | managers |
+| DELETE | `/employees/:id` | SUPER_ADMIN, ADMIN |
+
+**Search, filter and sort**
+```http
+GET /api/v1/employees?searchTerm=karim&departmentId=<id>&jobStatus=ACTIVE&page=1&limit=10&sortBy=joinDate&sortOrder=asc
+```
+- `searchTerm` matches `employeeCode`, `firstName`, `lastName`, `email` and `mobileNumber`.
+- Filters: `companyId`, `branchId`, `departmentId`, `designationId`, `supervisorId`, `jobStatus`, `gender`.
+- `sortBy`: `createdAt`, `joinDate`, `employeeCode` or `firstName`.
+
+**Update** (send `null` to unassign a branch, department, designation or supervisor)
+```json
+PATCH /api/v1/employees/<id>
+{ "employee": { "designationId": "<id>", "supervisorId": null, "jobStatus": "CONFIRMED" } }
+```
+
+---
+
+## 9. Attendance policies & mappings
+
+A **policy** sets the office hours: when work starts, how many hours the day is, how much lateness is allowed, and which days are weekends.
+A **mapping** says who a policy applies to, starting on which date.
+
+### Policies — `/attendance-policies`
+
+| Method | Path | Who |
+|---|---|---|
+| POST | `/attendance-policies` | managers |
+| GET | `/attendance-policies` (`?companyId=`) | managers |
+| GET | `/attendance-policies/:id` | managers |
+| PATCH | `/attendance-policies/:id` | managers |
+| DELETE | `/attendance-policies/:id` | SUPER_ADMIN, ADMIN |
+
+```json
+POST /api/v1/attendance-policies
+{
+  "name": "General Office 9-6",
+  "effectiveFrom": "2026-01-01",
+  "hasDifferentInTimes": false,
+  "discardWeekendAttendance": false,
+  "schedule": {
+    "inTime": "09:00",
+    "workingHours": 9,
+    "delayBufferMinutes": 15,
+    "extremeDelayBufferMinutes": 60,
+    "earlyOutTime": "17:30",
+    "breakTimeMinutes": 60,
+    "weekendDays": [5, 6],
+    "days": [
+      { "weekday": 4, "inTime": "09:00", "workingHours": 7 }
+    ]
+  }
+}
+```
+- `schedule` is applied to all 7 weekdays. `weekendDays` (here Friday and Saturday) become `WEEKEND`.
+- `days` overrides specific weekdays. In this example, Thursday is a 7-hour day.
+- `extremeDelayBufferMinutes` must be greater than or equal to `delayBufferMinutes`.
+- Night shifts work. For example, `inTime: "22:00"` with `workingHours: 8` ends at 06:00 the next day.
+
+### Mappings — `/attendance-policy-mappings`
+
+| Method | Path | Who |
+|---|---|---|
+| POST | `/attendance-policy-mappings` | managers |
+| GET | `/attendance-policy-mappings` (`?policyId=&employeeId=&companyId=`) | managers |
+| DELETE | `/attendance-policy-mappings/:id` | managers |
+
+```json
+POST /api/v1/attendance-policy-mappings
+{ "policyId": "<policyId>", "effectiveDate": "2026-01-01" }
+```
+- With no `branchId`, `departmentId` or `employeeId`, the policy applies to the **whole company**.
+- Add `branchId`, `departmentId` and/or `employeeId` to narrow it down.
+- When several mappings match, the most specific one wins: employee, then department, then branch, then company. If they are equally specific, the one with the latest `effectiveDate` wins.
+
+---
+
+## 10. Holidays
+
+Path: `/holidays`
+
+| Method | Path | Who |
+|---|---|---|
+| POST | `/holidays` | managers |
+| GET | `/holidays?year=2026` or `?fromDate=&toDate=` | managers + EMPLOYEE |
+| GET | `/holidays/:id` | managers + EMPLOYEE |
+| PATCH | `/holidays/:id` | managers |
+| DELETE | `/holidays/:id` | managers |
+
+```json
+POST /api/v1/holidays
+{ "description": "Victory Day", "fromDate": "2026-12-16", "toDate": "2026-12-16" }
+```
+A holiday with no `scopes` applies to everyone. To limit it, add scopes:
+```json
+{
+  "description": "Branch annual day",
+  "fromDate": "2026-12-20",
+  "toDate": "2026-12-21",
+  "scopes": [{ "branchId": "<branchId>" }, { "departmentId": "<departmentId>" }]
+}
+```
+
+---
+
+## 11. Hotspots (geofence)
+
+A hotspot is a GPS point with a radius. A mobile punch made inside the radius is approved automatically.
+
+Path: `/hotspots`
+
+| Method | Path | Who |
+|---|---|---|
+| POST | `/hotspots` | managers |
+| GET | `/hotspots` (`?branchId=&companyId=`) | managers + EMPLOYEE (so the app can show inside/outside) |
+| GET | `/hotspots/:id` | managers + EMPLOYEE |
+| PATCH | `/hotspots/:id` | managers |
+| DELETE | `/hotspots/:id` | managers |
+
+```json
+POST /api/v1/hotspots
+{
+  "branchId": "<branchId>",
+  "name": "Gulshan Office Gate",
+  "latitude": 23.7808,
+  "longitude": 90.4152,
+  "approvalRadius": 100,
+  "remoteAttendanceAllowed": true,
+  "approvalRequiredForOtherBranchEmployees": true,
+  "address": "Gulshan-1, Dhaka"
+}
+```
+`approvalRadius` is in metres. It must be between 1 and 50,000, so a radius of `0` is rejected.
+
+---
+
+## 12. Attendance
+
+Path: `/attendance`
+
+### How a punch is judged
+
+When an employee punches, the app sends their GPS location. The server finds the **nearest** active hotspot in the company:
+
+| Situation | Result |
+|---|---|
+| Inside the radius of a hotspot in their own branch | `APPROVED` |
+| Inside the radius of another branch's hotspot that has `approvalRequiredForOtherBranchEmployees` | `PENDING` (waits for approval) |
+| Outside every radius, or no hotspot set up | `PENDING`: never refused; a supervisor / HR approves it in Remote Att. Approval (`/attendance/approvals`) |
+
+Other rules:
+- Only employees with job status `ACTIVE`, `CONFIRMED` or `NON_CONFIRM` can punch.
+- Punching the same type twice within one minute returns `409`.
+- If the configuration has `isPhotoMandatory`, `photoUrl` is required.
+
+### How the day's flag is decided
+
+The engine turns **approved** punches into one row per employee per day, called daily attendance. It checks these rules in order and uses the first that matches:
+
+| Flag | Meaning | Rule |
+|---|---|---|
+| `H` | Holiday | A holiday applies to the employee's branch or department |
+| `W` | Weekend | The policy day is a weekend |
+| `L / LFH / LSH` | Leave | An approved leave covers the date: full day `L`, first half `LFH`, second half `LSH` |
+| `HL / V` | Hourly leave / visit | *Not built yet* |
+| `A` | Absent | No IN punch |
+| `P` | Present | IN at or before policy in-time + delay buffer |
+| `D` | Delay | IN at or before policy in-time + extreme delay buffer |
+| `E` | Extreme delay | IN later than that |
+
+The row also records `isEarlyOut` (left before the early-out time) and `isMissedOut` (no OUT punch on a past day), plus `lateMinutes`, `earlyOutMinutes` and `workingMinutes`.
+
+The day is recalculated after every approved punch, approval decision, manual edit or approved reconciliation. Manual edits never overwrite punches in place: they add `MANUAL` punches and mark the old ones `DISCARDED`.
+
+### Endpoints
+
+| Method | Path | Who | What it does |
+|---|---|---|---|
+| POST | `/attendance/punch` | ADMIN, HR_MANAGER, EMPLOYEE (anyone with an employee profile) | Mobile punch IN or OUT |
+| GET | `/attendance/my/today` | same | App home card: `nextPunchType` (IN/OUT), today's policy, holiday, leave, punches so far |
+| GET | `/attendance/my?month=YYYY-MM` or `?fromDate=&toDate=` | same | Own daily attendance, one entry per day up to today |
+| GET | `/attendance/my/:date` | same | One day: record, every punch, reconciliation requests |
+| GET | `/attendance/today` (`?branchId=&departmentId=`) | managers + supervisors | Today's live board |
+| GET | `/attendance/summary?fromDate=&toDate=` | managers + supervisors | Counts per flag |
+| GET | `/attendance/missed?fromDate=&toDate=` | managers + supervisors | Absent and missed-out list |
+| GET | `/attendance/approvals?status=PENDING` | managers + supervisors | Out-of-zone punches waiting for a decision |
+| PATCH | `/attendance/approvals/:id` | managers + supervisors | Approve or reject a punch |
+| POST | `/attendance/process` | managers | Recalculate a date range (at most 31 days) |
+| GET | `/attendance/configuration` | managers | Company attendance settings |
+| PATCH | `/attendance/configuration` | SUPER_ADMIN, ADMIN | Change settings |
+| GET | `/attendance/deletions` | managers | Log of deleted daily records |
+| GET | `/attendance/daily` | managers + supervisors | List daily records |
+| POST | `/attendance/daily` | managers | Manual entry for an employee and date |
+| GET | `/attendance/daily/:id` | managers + supervisors | One record with its punches |
+| PATCH | `/attendance/daily/:id` | managers | Edit in/out time |
+| DELETE | `/attendance/daily/:id` | managers | Delete a record (reason required, logged) |
+
+Supervisors (role `EMPLOYEE`) only see their direct subordinates. Report date ranges can be at most 92 days.
+
+**Punch (mobile)**
+```json
+POST /api/v1/attendance/punch
+Authorization: Bearer <accessToken>
+x-session-token: <token>
+
+{
+  "punchType": "IN",
+  "latitude": 23.7809,
+  "longitude": 90.4151,
+  "address": "Gulshan-1, Dhaka",
+  "deviceId": "android-a1b2c3",
+  "photoUrl": "https://res.cloudinary.com/.../selfie.jpg"
+}
+```
+```json
+{
+  "success": true,
+  "data": {
+    "punch": { "id": "...", "punchType": "IN", "status": "APPROVED", "distanceMeters": 12, "hotspot": { "name": "Gulshan Office Gate" } },
+    "needsApproval": false,
+    "dailyAttendance": { "flag": "P", "inTime": "2026-11-24T03:05:00.000Z", "lateMinutes": 5 }
+  }
+}
+```
+If the punch is `PENDING`, `needsApproval` is `true` and `dailyAttendance` is `null` until someone approves it.
+
+**Approve an out-of-zone punch**
+```json
+PATCH /api/v1/attendance/approvals/<punchId>
+{ "status": "APPROVED", "remarks": "Client visit at Banani" }
+```
+
+**List daily records**
+```http
+GET /api/v1/attendance/daily?fromDate=2026-11-01&toDate=2026-11-30&departmentId=<id>&flag=D&page=1&limit=20
+```
+
+**Manual entry** (for example, a forgotten punch)
+```json
+POST /api/v1/attendance/daily
+{ "employeeId": "<employeeId>", "attendanceDate": "2026-11-23", "inTime": "09:10", "outTime": "18:05", "remarks": "Forgot to punch" }
+```
+The date can't be in the future, before the employee's join date or after their separation date.
+
+**Edit or delete**
+```json
+PATCH  /api/v1/attendance/daily/<id>   { "outTime": "18:30" }
+DELETE /api/v1/attendance/daily/<id>   { "reason": "Duplicate record" }
+```
+
+**Recalculate a month** (for example, after changing a policy or holiday)
+```json
+POST /api/v1/attendance/process
+{ "fromDate": "2026-11-01", "toDate": "2026-11-30", "departmentId": "<optional>" }
+```
+
+**Configuration**
+```json
+PATCH /api/v1/attendance/configuration
+{
+  "reconciliationDaysBack": 7,
+  "reconciliationMaxPerMonth": 3,
+  "maxHoursCheckInToOut": 16,
+  "isPhotoMandatory": true
+}
+```
+
+---
+
+## 13. Attendance reconciliation
+
+Employees use this to ask for a correction to their in/out time, for example "I forgot to punch out at 18:00".
+
+Path: `/attendance-reconciliations`
+
+| Method | Path | Who | What it does |
+|---|---|---|---|
+| POST | `/attendance-reconciliations` | ADMIN, HR_MANAGER, EMPLOYEE | Submit a request |
+| GET | `/attendance-reconciliations/my` | same | Own requests |
+| PATCH | `/attendance-reconciliations/:id/cancel` | same | Cancel own pending request |
+| GET | `/attendance-reconciliations?status=PENDING` | managers + supervisor | Approval queue (shows `PENDING` by default) |
+| GET | `/attendance-reconciliations/:id` | managers + supervisor | One request |
+| PATCH | `/attendance-reconciliations/:id` | managers + supervisor | Approve or reject |
+
+```json
+POST /api/v1/attendance-reconciliations
+{ "attendanceDate": "2026-11-23", "requestedOutTime": "18:00", "reason": "Forgot to punch out" }
+```
+```json
+PATCH /api/v1/attendance-reconciliations/<id>
+{ "status": "APPROVED", "remarks": "Verified with team lead" }
+```
+
+Rules:
+- The date can't be in the future, and must be within `reconciliationDaysBack` days.
+- An employee can submit at most `reconciliationMaxPerMonth` requests per month.
+- Only one pending request is allowed per date.
+
+When a request is approved, MANUAL punches are created and the day is recalculated.
+
+Status values: `PENDING | APPROVED | REJECTED | CANCELLED`.
+
+---
+
+## 14. Leave types
+
+Path: `/leave-types`
+
+| Method | Path | Who |
+|---|---|---|
+| POST | `/leave-types` | managers |
+| GET | `/leave-types` (`?includeInactive=true` for managers, `?companyId=`) | managers + EMPLOYEE (active types only) |
+| GET | `/leave-types/:id` | managers + EMPLOYEE |
+| PATCH | `/leave-types/:id` | managers |
+| DELETE | `/leave-types/:id` | SUPER_ADMIN, ADMIN (blocked while applications are pending) |
+
+```json
+POST /api/v1/leave-types
+{ "name": "Casual leave", "code": "CL", "yearlyDays": 10, "isUnpaid": false, "isHalfDayAllowed": true }
+```
+- `code` is upper-cased and must be unique in the company (letters, numbers, `_`, max 10).
+- `yearlyDays` is the default entitlement per calendar year. Override it per employee with a balance (below).
+- `isUnpaid: true` means no balance limit.
+
+---
+
+## 15. Leave applications & balances
+
+Path: `/leaves`
+
+### Rules
+
+- **Day count** skips holidays and policy weekends. A half day counts 0.5. If every day in the range is a weekend or holiday, the request is rejected.
+- **Half day** (`dayType: FIRST_HALF | SECOND_HALF`) only for a single day, and only if the type has `isHalfDayAllowed`. Two different halves of the same day can both be taken.
+- One application covers at most 90 days and cannot span two calendar years.
+- No overlap with another pending or approved application, otherwise `409`.
+- **Balance** (per calendar year of `fromDate`): `remaining = (entitled ?? yearlyDays) + carried + adjusted - taken - pending`. Asking for more than `remaining` returns `400`. Unpaid types return `remaining: null`.
+- Only in-service employees can apply. Past dates are allowed (for example, sick leave entered afterwards).
+- **Approval:** managers, or the employee's direct supervisor. Nobody approves their own leave. Balance and overlap are checked again on approval.
+- **On approval** the past and current days of the leave are recalculated, so their flags become `L` / `LFH` / `LSH`. Future days get the flag when they are processed, and the app already shows them as leave.
+- The requester can cancel only while the application is `PENDING`.
+
+### Endpoints
+
+| Method | Path | Who | What it does |
+|---|---|---|---|
+| GET | `/leaves/my/preview?leaveTypeId=&fromDate=&toDate=&dayType=&excludeId=` | ADMIN, HR_MANAGER, EMPLOYEE | Day count, per-day breakdown and balance. Same checks as applying, nothing saved. `excludeId` = the pending application being edited (no clash with itself, its days are given back to the balance) |
+| POST | `/leaves` | same | Apply |
+| GET | `/leaves/my` (`?status=&year=`) | same | Own applications, newest first |
+| GET | `/leaves/my/balances` (`?year=`) | same | Own balance per leave type |
+| PATCH | `/leaves/:id/cancel` | same | Cancel own pending application |
+| PATCH | `/leaves/my/:id` | same | Edit own **pending** application: `{ leaveTypeId, fromDate, toDate, dayType?, reason }`, same checks as applying. Approved / rejected / cancelled → 400 |
+| GET | `/leaves` (`?status=PENDING&employeeId=&leaveTypeId=&fromDate=&toDate=&page=&limit=`) | managers + supervisor | Approval queue (`PENDING` by default), paginated |
+| GET | `/leaves/:id` | managers + supervisor, or the requester | One application |
+| PATCH | `/leaves/:id` | managers + supervisor | Approve or reject |
+| GET | `/leaves/balances?employeeId=&year=` | managers | An employee's balances |
+| PUT | `/leaves/balances` | managers | Set entitlement override, carry-forward, adjustment |
+
+**Preview / apply**
+```json
+POST /api/v1/leaves
+{ "leaveTypeId": "<id>", "fromDate": "2026-11-19", "toDate": "2026-11-22", "reason": "Family event" }
+```
+```json
+{
+  "success": true,
+  "data": { "id": "...", "status": "PENDING", "dayCount": 2, "dayType": "FULL", "leaveType": { "name": "Casual leave", "code": "CL" } }
+}
+```
+Here Friday and Saturday are weekends, so Thursday to Sunday is 2 days. Half day:
+```json
+{ "leaveTypeId": "<id>", "fromDate": "2026-11-23", "toDate": "2026-11-23", "dayType": "FIRST_HALF", "reason": "Doctor visit" }
+```
+
+**Balance row** (from `/leaves/my/balances`)
+```json
+{ "leaveType": { "name": "Casual leave", "code": "CL", "isUnpaid": false }, "year": 2026,
+  "entitled": 10, "carried": 2, "adjusted": -1, "total": 11, "taken": 3, "pending": 1, "remaining": 7 }
+```
+
+**Approve / reject**
+```json
+PATCH /api/v1/leaves/<id>
+{ "status": "APPROVED", "remarks": "Enjoy" }
+```
+The response has `leave` and `recomputedDays` (how many daily attendance rows were recalculated).
+
+**Adjust a balance** (`entitled: null` goes back to the type's `yearlyDays`)
+```json
+PUT /api/v1/leaves/balances
+{ "employeeId": "<id>", "leaveTypeId": "<id>", "year": 2026, "carried": 2, "adjusted": -1, "remarks": "Carry forward from 2025" }
+```
+
+Status values: `PENDING | APPROVED | REJECTED | CANCELLED`.
+
+---
+
+## 16. Employee tracking
+
+Follows `Reference/Tracking.docx` (Last Location, Tracking History, Tracking Enabled Employee).
+
+**Privacy rule:** the server stores a point only while the employee is on duty, meaning their latest approved or pending punch in the last 20 hours is an `IN`. It also requires `isTrackingEnabled` to be true for that employee. Points sent before check-in or after check-out are dropped (`accepted: 0`).
+
+Path: `/tracking`
+
+| Method | Path | Who | What |
+|---|---|---|---|
+| GET | `/tracking/my` | ADMIN, HR_MANAGER, EMPLOYEE (with an employee profile) | `{ isTrackingEnabled, active, intervalSeconds }`: whether the app should send points now |
+| POST | `/tracking/ping` | same | store 1–100 points (the app batches points it couldn't send while offline) |
+| GET | `/tracking/live` (`?branchId=&departmentId=&companyId=`) | managers + EMPLOYEE (supervisor: direct reports only) | last position of every in-service employee, office zones, counts |
+| GET | `/tracking/history/:employeeId` (`?date=YYYY-MM-DD` or `?from=&to=` ISO, max 7 days) | managers + supervisor | route points, punches, zones, distance |
+| PATCH | `/tracking/employees/:employeeId` | managers | `{ "isTrackingEnabled": false }` |
+
+```json
+POST /api/v1/tracking/ping
+{ "points": [ { "latitude": 23.7808, "longitude": 90.4152, "accuracy": 12, "recordedAt": "2026-11-26T04:05:00Z" } ] }
+→ { "accepted": 1, "isTrackingEnabled": true, "active": true, "intervalSeconds": 30 }
+```
+
+- Points with `accuracy` over 1000 m, older than 20 h, or more than 2 min in the future are dropped.
+- `/tracking/live`: `position` is the newer of the last ping and the last punch location (`source: PING | CHECK_IN | CHECK_OUT`). `isLive` means on duty with a position less than 10 minutes old. `zone` is the nearest active hotspot, with `inside` true when within its radius.
+- `/tracking/history`: `date` is the employee's local day (branch time zone, default today). `summary.distanceMeters` sums the steps between points and ignores steps smaller than the fixes' accuracy (GPS jitter).
+
+### Timeline (Google-Timeline style)
+
+| Method | Path | Who |
+|---|---|---|
+| GET | `/tracking/timeline/:employeeId?date=YYYY-MM-DD` | managers + supervisor (direct reports) |
+| GET | `/tracking/my/timeline?date=YYYY-MM-DD` | the employee themself |
+
+Returns `{ employee, date, timeZone, summary, segments[], hotspots }`. `segments` is in time order:
+
+- `STOP`: `{ latitude, longitude, arrivedAt, leftAt, durationMinutes, place: { name, address, source, hotspotId }, punches[] }`. `source` is `ZONE` (inside an office zone), `PUNCH` (a check-in address within 150 m), `MAP` (OpenStreetMap) or `NONE`.
+- `TRIP`: `{ mode, startAt, endAt, durationMinutes, distanceMeters, avgSpeedKmh, path: [[lat, lng], ...], punches[] }`. `mode` is `WALKING`, `SLOW_VEHICLE` (rickshaw / cycle) or `VEHICLE`.
+- `summary.byMode`: distance, minutes and trips per mode. `summary.zoneMinutes`: time spent at office zones.
+
+How it is built (`tracking.timeline.ts`):
+1. Points with accuracy over 150 m and jumps faster than 180 km/h are dropped. Check-in and check-out locations count as points.
+2. **Stop:** points staying within 100 m for at least 5 minutes.
+3. **Trip:** the points between two stops, split where the speed band changes (smoothed over 5 steps). The bands are under 7.2 km/h walking, under 21.6 km/h rickshaw / cycle, and anything faster vehicle. Legs under 2 minutes join a neighbour.
+4. Trips under 150 m or 2 minutes are noise: the stops on both sides merge.
+
+Place names come from OpenStreetMap Nominatim (1 request per second, at most 8 new lookups per request). They are cached in `place_cache` by ~11 m cell, so a first load can be slow and later loads are fast. Set `GEOCODER_USER_AGENT` in `.env` to identify your deployment to OpenStreetMap.
+
+## 17. Field visits
+
+The employee checks in at the office first. When they go out to a client or site, they **start a visit** there and **end it** when they leave. The app records GPS both times.
+
+| Method | Path | Who | Body / query |
+|---|---|---|---|
+| POST | `/visits/start` | ADMIN, HR_MANAGER, EMPLOYEE (with an employee profile) | `{ clientName, purpose?, latitude, longitude, address? }` |
+| POST | `/visits/end` | same | `{ notes?, latitude, longitude, address? }` |
+| GET | `/visits/my` | same | `?date=YYYY-MM-DD` (default today) → `{ date, ongoing, visits[] }` |
+| GET | `/visits` | managers + supervisor (direct reports) | `?date=&employeeId=` → `{ date, counts, visits[] }` with `employee` |
+
+Rules:
+- Starting needs the employee to be checked in (400 otherwise), and only one visit can be open at a time (409).
+- `startDistanceMeters` is the distance from the nearest office zone when the visit started.
+- `POST /attendance/punch` with `OUT` ends a visit still open at the check-out time and place (`endedByCheckout: true`).
+- `visitDate` is the office-time-zone date the visit started.
+
+## 18. Visit applications
+
+Whole days away at a client or site, applied for in advance and approved like leave. Approved days count as **V** instead of Absent. For a few hours at a client during a normal work day, use [field visits](#17-field-visits) instead.
+
+| Method | Path | Who | Body / query |
+|---|---|---|---|
+| POST | `/visit-applications` | ADMIN, HR_MANAGER, EMPLOYEE (with an employee profile) | `{ fromDate, toDate, clientName, purpose }` |
+| GET | `/visit-applications/my` | same | `?status=&year=` |
+| PATCH | `/visit-applications/:id/cancel` | same | pending only |
+| GET | `/visit-applications` | managers + supervisor (direct reports) | `?status=PENDING` (default) `&employeeId=` (paginated) |
+| PATCH | `/visit-applications/:id` | managers + supervisor | `{ status: "APPROVED" | "REJECTED", remarks? }` |
+
+Rules:
+- At most 31 days per application.
+- `dayCount` counts working days only: weekends and holidays are skipped, and a range with none is refused.
+- An overlap with another pending or approved visit, or with leave, returns 409.
+- `serialNo` is numbered per company and shown as VA-0001.
+- Nobody can decide their own application.
+- Approval re-checks the dates, then recomputes past and current days, which become `V`. The flag order follows spec 5.1: holiday, weekend, leave, **visit**, then absent or punch flags.
+
+---
+
+## Demo: full walkthrough
+
+This sets up a company from nothing and runs one attendance day. Run the steps in order and copy each returned `id` into the next step.
+
+| # | Who logs in | Request | Body (short) |
+|---|---|---|---|
+| 1 | — | `POST /auth/login` | `{ email: superadmin@roottop.com, password }` |
+| 2 | SUPER_ADMIN | `POST /companies` | `{ name: "RootTOP Ltd", subDomain: "roottop" }` → **companyId** |
+| 3 | SUPER_ADMIN | `POST /users/create-admin` | `{ role: "ADMIN", companyId, password, admin: { name, email } }` |
+| 4 | — | `POST /auth/login` | as the new ADMIN |
+| 5 | ADMIN | `POST /branches` | `{ name: "Head Office", allowRemoteAttendance: true, requiredRemoteAttendanceApproval: true }` → **branchId** |
+| 6 | ADMIN | `POST /departments` | `{ code: "IT", name: "Information Technology" }` → **departmentId** |
+| 7 | ADMIN | `POST /designations` | `{ code: "SE", name: "Software Engineer" }` → **designationId** |
+| 8 | ADMIN | `POST /hotspots` | `{ branchId, name, latitude, longitude, approvalRadius: 100 }` |
+| 9 | ADMIN | `POST /attendance-policies` | 09:00, 9 h, buffers 15/60, weekend `[5,6]` → **policyId** |
+| 10 | ADMIN | `POST /attendance-policy-mappings` | `{ policyId, effectiveDate: "2026-01-01" }` (whole company) |
+| 11 | ADMIN | `POST /holidays` | `{ description: "Victory Day", fromDate/toDate: "2026-12-16" }` |
+| 12 | ADMIN | `POST /users/create-employee` | supervisor first, then staff with `supervisorId` |
+| 13 | — | `POST /auth/login` | as the staff EMPLOYEE (mobile headers) |
+| 14 | EMPLOYEE | `POST /attendance/punch` | IN, inside the hotspot → `APPROVED`, flag `P` |
+| 15 | EMPLOYEE | `POST /attendance/punch` | OUT, 2 km away → `PENDING`, `needsApproval: true` |
+| 16 | Supervisor | `GET /attendance/approvals` → `PATCH /attendance/approvals/:id` | `{ status: "APPROVED" }` |
+| 17 | EMPLOYEE | `GET /attendance/my` | the day shows in/out time, flag, `workingMinutes` |
+| 18 | EMPLOYEE | `POST /attendance-reconciliations` | for yesterday's missed OUT |
+| 19 | ADMIN | `PATCH /attendance-reconciliations/:id` | `{ status: "APPROVED" }` → yesterday is recalculated |
+| 20 | ADMIN | `GET /attendance/today`, `/summary`, `/missed` | dashboard numbers |
+| 21 | ADMIN | `POST /leave-types` | `{ name: "Casual leave", code: "CL", yearlyDays: 10 }` |
+| 22 | EMPLOYEE | `GET /leaves/my/preview`, then `POST /leaves` | dates + reason → `PENDING`, `dayCount` without weekends / holidays |
+| 23 | Supervisor | `GET /leaves`, then `PATCH /leaves/:id` | `{ status: "APPROVED" }` → past days become `L` |
+| 24 | EMPLOYEE | `GET /leaves/my/balances` | `taken` went up, `remaining` went down |
+
+**Quick test with curl (web-style cookies)**
+```bash
+# log in and save the cookies
+curl -c cookies.txt -X POST http://localhost:5000/api/v1/auth/login \
+  -H "Content-Type: application/json" \
+  -d '{"email":"superadmin@roottop.com","password":"change-me-123"}'
+
+# use the saved cookies
+curl -b cookies.txt http://localhost:5000/api/v1/auth/me
+```
+
+---
+
+## Not built yet
+
+These come next, roughly in this order:
+
+- **Leave, remaining parts**: hourly leave (`HL`), visit (`V`), leave groups, leave-year closing with automatic carry-forward, multi-level approver setup, encashment. Approved leave cannot be revoked yet.
+- Rostering and shifts, overtime, deduction policy
+- Attendance devices (RFID) and Excel upload of punches
+- A nightly automatic job. For now, call `POST /attendance/process` by hand.
+- Payroll, provident fund, approval-workflow engine

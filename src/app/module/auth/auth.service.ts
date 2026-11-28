@@ -1,93 +1,71 @@
 import status from "http-status";
 import { JwtPayload } from "jsonwebtoken";
-import { UserStatus } from "../../../generated/prisma/enums";
+import { Role, UserStatus } from "../../../generated/prisma/enums";
 import { envVars } from "../../config/env";
 import AppError from "../../errorHelpers/AppError";
 import { IRequestUser } from "../../interfaces/requestUser.interface";
 import { auth } from "../../lib/auth";
 import { prisma } from "../../lib/prisma";
+import { dateTimeUtils } from "../../utils/dateTime";
 import { jwtUtils } from "../../utils/jwt";
 import { tokenUtils } from "../../utils/token";
-import { IChangePasswordPayload, ILoginUserPayload, IRegisterPatientPayload } from "./auth.interface";
+import { IChangePasswordPayload, ILoginUserPayload } from "./auth.interface";
 
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const buildTokenPayload = (user: Record<string, any>): JwtPayload => ({
+    userId: user.id ?? user.userId,
+    role: user.role,
+    name: user.name,
+    email: user.email,
+    companyId: user.companyId ?? null,
+    status: user.status,
+    isDeleted: user.isDeleted,
+    emailVerified: user.emailVerified,
+})
 
+const generateTokens = (payload: JwtPayload) => ({
+    accessToken: tokenUtils.getAccessToken(payload),
+    refreshToken: tokenUtils.getRefreshToken(payload),
+})
 
-const registerPatient = async (payload: IRegisterPatientPayload) => {
-    const { name, email, password } = payload;
-
-    const data = await auth.api.signUpEmail({
-        body: {
-            name,
-            email,
-            password,
-            //default values
-            // needsPasswordChange: false,
-            // role: Role.PATIENT
-        }
-    })
-
-    if (!data.user) {
-        // throw new Error("Failed to register patient");
-        throw new AppError(status.BAD_REQUEST, "Failed to register patient");
+const assertUserIsActive = (user: { status: string; isDeleted: boolean }) => {
+    if (user.status === UserStatus.BLOCKED) {
+        throw new AppError(status.FORBIDDEN, "User is blocked");
     }
 
-    //TODO : Create Patient Profile In Transaction After Sign Up Of Patient In USer Model
-    try {
-        const patient = await prisma.$transaction(async (tx) => {
-
-            const patientTx = await tx.patient.create({
-                data: {
-                    userId: data.user.id,
-                    name: payload.name,
-                    email: payload.email,
-                }
-            })
-
-            return patientTx
-        })
-
-        const accessToken = tokenUtils.getAccessToken({
-            userId: data.user.id,
-            role: data.user.role,
-            name: data.user.name,
-            email: data.user.email,
-            status: data.user.status,
-            isDeleted: data.user.isDeleted,
-            emailVerified: data.user.emailVerified,
-        });
-
-        const refreshToken = tokenUtils.getRefreshToken({
-            userId: data.user.id,
-            role: data.user.role,
-            name: data.user.name,
-            email: data.user.email,
-            status: data.user.status,
-            isDeleted: data.user.isDeleted,
-            emailVerified: data.user.emailVerified,
-        });
-
-        return {
-            ...data,
-            accessToken,
-            refreshToken,
-            patient
-        }
-
-    } catch (error) {
-        console.log("Transaction error : ", error);
-        await prisma.user.delete({
-            where: {
-                id: data.user.id
-            }
-        })
-        throw error;
+    if (user.isDeleted || user.status === UserStatus.DELETED) {
+        throw new AppError(status.NOT_FOUND, "User is deleted");
     }
-
 }
 
+// company must exist and its service must not have expired (super admin has no company)
+const assertCompanyIsActive = (user: { role: string; company: { isDeleted: boolean; serviceExpiryDate: Date | null } | null }) => {
+    if (user.role === Role.SUPER_ADMIN) return;
+
+    if (!user.company || user.company.isDeleted) {
+        throw new AppError(status.FORBIDDEN, "Your company account is not active");
+    }
+
+    if (user.company.serviceExpiryDate && user.company.serviceExpiryDate < new Date()) {
+        throw new AppError(status.FORBIDDEN, "Your company's service has expired. Please contact support.");
+    }
+}
 
 const loginUser = async (payload: ILoginUserPayload) => {
     const { email, password } = payload;
+
+    // check before signing in so no session is created for blocked / deleted users
+    const existingUser = await prisma.user.findUnique({
+        where: { email },
+        include: { company: { select: { isDeleted: true, serviceExpiryDate: true } } },
+    })
+
+    if (!existingUser) {
+        throw new AppError(status.UNAUTHORIZED, "Invalid email or password");
+    }
+
+    assertUserIsActive(existingUser);
+    assertCompanyIsActive(existingUser);
 
     const data = await auth.api.signInEmail({
         body: {
@@ -96,66 +74,34 @@ const loginUser = async (payload: ILoginUserPayload) => {
         }
     })
 
-    if (data.user.status === UserStatus.BLOCKED) {
-        throw new AppError(status.FORBIDDEN, "User is blocked");
-    }
-
-    if (data.user.isDeleted || data.user.status === UserStatus.DELETED) {
-        throw new AppError(status.NOT_FOUND, "User is deleted");
-    }
-
-    const accessToken = tokenUtils.getAccessToken({
-        userId: data.user.id,
-        role: data.user.role,
-        name: data.user.name,
-        email: data.user.email,
-        status: data.user.status,
-        isDeleted: data.user.isDeleted,
-        emailVerified: data.user.emailVerified,
-    });
-
-    const refreshToken = tokenUtils.getRefreshToken({
-        userId: data.user.id,
-        role: data.user.role,
-        name: data.user.name,
-        email: data.user.email,
-        status: data.user.status,
-        isDeleted: data.user.isDeleted,
-        emailVerified: data.user.emailVerified,
-    });
+    assertUserIsActive(data.user);
 
     return {
         ...data,
-        accessToken,
-        refreshToken,
+        ...generateTokens(buildTokenPayload(data.user)),
     };
-
 }
 
-const getMe = async (user : IRequestUser) => {
+const getMe = async (user: IRequestUser) => {
     const isUserExists = await prisma.user.findUnique({
-        where : {
-            id : user.userId,
+        where: {
+            id: user.userId,
         },
-        include : {
-            patient : {
-                include : {
-                    appointments : true,
-                    reviews : true,
-                    prescriptions : true,
-                    medicalReports : true,
-                    patientHealthData : true,
+        include: {
+            company: true,
+            admin: true,
+            employee: {
+                include: {
+                    branch: true,
+                    department: true,
+                    designation: true,
+                    supervisor: {
+                        select: { id: true, employeeCode: true, firstName: true, lastName: true, email: true }
+                    },
+                    // > 0 = supervisor: the app shows the approvals inbox
+                    _count: { select: { subordinates: { where: { isDeleted: false } } } },
                 }
             },
-            doctor : {
-                include : {
-                    specialties : true,
-                    appointments : true,
-                    reviews : true,
-                    prescriptions : true,
-                }
-            },
-            admin : true,
         }
     })
 
@@ -163,97 +109,98 @@ const getMe = async (user : IRequestUser) => {
         throw new AppError(status.NOT_FOUND, "User not found");
     }
 
-    return isUserExists;
+    // the clock the app shows: the employee's branch zone, else the company's
+    const officeTimeZone = dateTimeUtils.resolveTimeZone(isUserExists.employee?.branch?.timeZone, isUserExists.company?.timeZone);
+
+    return { ...isUserExists, officeTimeZone };
 }
 
-const getNewToken = async (refreshToken : string, sessionToken : string) => {
+const getNewToken = async (refreshToken: string | undefined, sessionToken: string | undefined) => {
+    if (!refreshToken) {
+        throw new AppError(status.UNAUTHORIZED, "Refresh token is missing");
+    }
+
+    if (!sessionToken) {
+        throw new AppError(status.UNAUTHORIZED, "Session token is missing");
+    }
 
     const isSessionTokenExists = await prisma.session.findUnique({
-        where : {
-            token : sessionToken,
+        where: {
+            token: sessionToken,
         },
-        include : {
-            user : true,
+        include: {
+            user: {
+                include: { company: { select: { isDeleted: true, serviceExpiryDate: true } } },
+            },
         }
     })
 
-    if(!isSessionTokenExists){
-        throw new AppError(status.UNAUTHORIZED, "Invalid session token");
+    if (!isSessionTokenExists || isSessionTokenExists.expiresAt <= new Date()) {
+        throw new AppError(status.UNAUTHORIZED, "Session is invalid or expired. Please log in again.");
     }
 
     const verifiedRefreshToken = jwtUtils.verifyToken(refreshToken, envVars.REFRESH_TOKEN_SECRET)
 
-
-    if(!verifiedRefreshToken.success && verifiedRefreshToken.error){
+    if (!verifiedRefreshToken.success) {
         throw new AppError(status.UNAUTHORIZED, "Invalid refresh token");
     }
 
-    const data = verifiedRefreshToken.data as JwtPayload;
+    if (verifiedRefreshToken.data!.userId !== isSessionTokenExists.userId) {
+        throw new AppError(status.UNAUTHORIZED, "Refresh token does not match the session");
+    }
 
-    const newAccessToken = tokenUtils.getAccessToken({
-        userId: data.userId,
-        role: data.role,
-        name: data.name,
-        email: data.email,
-        status: data.status,
-        isDeleted: data.isDeleted,
-        emailVerified: data.emailVerified,
-    });
+    const sessionUser = isSessionTokenExists.user;
 
-    const newRefreshToken = tokenUtils.getRefreshToken({
-        userId: data.userId,
-        role: data.role,
-        name: data.name,
-        email: data.email,
-        status: data.status,
-        isDeleted: data.isDeleted,
-        emailVerified: data.emailVerified,
-    });
+    if (sessionUser.isDeleted || sessionUser.status !== UserStatus.ACTIVE) {
+        throw new AppError(status.UNAUTHORIZED, "User is not active");
+    }
 
-    const {token} = await prisma.session.update({
-        where : {
-            token : sessionToken
+    assertCompanyIsActive(sessionUser);
+
+    // build from the DB user (not the old token) so role / company changes take effect
+    const { accessToken, refreshToken: newRefreshToken } = generateTokens(buildTokenPayload(sessionUser));
+
+    const { token } = await prisma.session.update({
+        where: {
+            token: sessionToken
         },
-        data : {
-            token : sessionToken,
-            expiresAt: new Date(Date.now() + 60 * 60 * 60 * 24 * 1000),
-            updatedAt: new Date(),
+        data: {
+            expiresAt: new Date(Date.now() + 60 * 60 * 24 * 1000), // 1 day
         }
     })
 
     return {
-        accessToken : newAccessToken,
-        refreshToken : newRefreshToken,
-        sessionToken : token,
+        accessToken,
+        refreshToken: newRefreshToken,
+        sessionToken: token,
     }
-
 }
 
-const changePassword = async (payload : IChangePasswordPayload, sessionToken : string) =>{
+const changePassword = async (payload: IChangePasswordPayload, sessionToken: string) => {
     const session = await auth.api.getSession({
-        headers : new Headers({
-            Authorization : `Bearer ${sessionToken}`
+        headers: new Headers({
+            Authorization: `Bearer ${sessionToken}`
         })
     })
 
-    if(!session){
+    if (!session) {
         throw new AppError(status.UNAUTHORIZED, "Invalid session token");
     }
 
-    const {currentPassword, newPassword} = payload;
+    const { currentPassword, newPassword } = payload;
 
     const result = await auth.api.changePassword({
-        body :{
+        body: {
             currentPassword,
             newPassword,
             revokeOtherSessions: true,
         },
-        headers : new Headers({
-            Authorization : `Bearer ${sessionToken}`
+        headers: new Headers({
+            Authorization: `Bearer ${sessionToken}`
         })
     })
 
-    if(session.user.needPasswordChange){
+    if (session.user.needPasswordChange) {
         await prisma.user.update({
             where: {
                 id: session.user.id,
@@ -264,182 +211,26 @@ const changePassword = async (payload : IChangePasswordPayload, sessionToken : s
         })
     }
 
-    const accessToken = tokenUtils.getAccessToken({
-        userId: session.user.id,
-        role: session.user.role,
-        name: session.user.name,
-        email: session.user.email,
-        status: session.user.status,
-        isDeleted: session.user.isDeleted,
-        emailVerified: session.user.emailVerified,
-    });
-
-    const refreshToken = tokenUtils.getRefreshToken({
-        userId: session.user.id,
-        role: session.user.role,
-        name: session.user.name,
-        email: session.user.email,
-        status: session.user.status,
-        isDeleted: session.user.isDeleted,
-        emailVerified: session.user.emailVerified,
-    });
-    
-
     return {
         ...result,
-        accessToken,
-        refreshToken,
+        ...generateTokens(buildTokenPayload(session.user)),
     }
 }
 
-const logoutUser = async (sessionToken : string) => {
+const logoutUser = async (sessionToken: string) => {
     const result = await auth.api.signOut({
-        headers : new Headers({
-            Authorization : `Bearer ${sessionToken}`
+        headers: new Headers({
+            Authorization: `Bearer ${sessionToken}`
         })
     })
 
     return result;
 }
 
-const verifyEmail = async (email : string, otp : string) => {
-
-    const result = await auth.api.verifyEmailOTP({
-        body:{
-            email,
-            otp,
-        }
-    })
-
-    if(result.status && !result.user.emailVerified){
-        await prisma.user.update({
-            where : {
-                email,
-            },
-            data : {
-                emailVerified: true,
-            }
-        })
-    }
-}
-
-const forgetPassword = async (email : string) => {
-    const isUserExist = await prisma.user.findUnique({
-        where : {
-            email,
-        }
-    })
-
-    if(!isUserExist){
-        throw new AppError(status.NOT_FOUND, "User not found");
-    }
-
-    if(!isUserExist.emailVerified){
-        throw new AppError(status.BAD_REQUEST, "Email not verified");
-    }
-
-    if(isUserExist.isDeleted || isUserExist.status === UserStatus.DELETED){
-        throw new AppError(status.NOT_FOUND, "User not found"); 
-    }
-
-    await auth.api.requestPasswordResetEmailOTP({
-        body:{
-            email,
-        }
-    })
-}
-
-const resetPassword = async (email : string, otp : string, newPassword : string) => {
-    const isUserExist = await prisma.user.findUnique({
-        where: {
-            email,
-        }
-    })
-
-    if (!isUserExist) {
-        throw new AppError(status.NOT_FOUND, "User not found");
-    }
-
-    if (!isUserExist.emailVerified) {
-        throw new AppError(status.BAD_REQUEST, "Email not verified");
-    }
-
-    if (isUserExist.isDeleted || isUserExist.status === UserStatus.DELETED) {
-        throw new AppError(status.NOT_FOUND, "User not found");
-    }
-
-    await auth.api.resetPasswordEmailOTP({
-        body:{
-            email,
-            otp,
-            password : newPassword,
-        }
-    })
-
-    if (isUserExist.needPasswordChange) {
-        await prisma.user.update({
-            where: {
-                id: isUserExist.id,
-            },
-            data: {
-                needPasswordChange: false,
-            }
-        })
-    }
-
-    await prisma.session.deleteMany({
-        where:{
-            userId : isUserExist.id,
-        }
-    })
-}
-
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-const googleLoginSuccess = async (session : Record<string, any>) =>{
-    const isPatientExists = await prisma.patient.findUnique({
-        where : {
-            userId : session.user.id,
-        }
-    })
-
-    if(!isPatientExists){
-        await prisma.patient.create({
-            data : {
-                userId : session.user.id,
-                name : session.user.name,
-                email : session.user.email,
-            }
-        
-        })
-    }
-
-    const accessToken = tokenUtils.getAccessToken({
-        userId: session.user.id,
-        role: session.user.role,
-        name: session.user.name,
-    });
-
-    const refreshToken = tokenUtils.getRefreshToken({
-        userId: session.user.id,
-        role: session.user.role,
-        name: session.user.name,
-    });
-
-    return {
-        accessToken,
-        refreshToken,
-    }
-}
-
 export const AuthService = {
-    registerPatient,
     loginUser,
     getMe,
     getNewToken,
     changePassword,
     logoutUser,
-    verifyEmail,
-    forgetPassword,
-    resetPassword,
-    googleLoginSuccess,
 };

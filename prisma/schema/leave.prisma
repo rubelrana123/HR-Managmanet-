@@ -1,0 +1,80 @@
+// LV-3: leave type, e.g. Casual (CL), Sick (SL), Annual (AL), Unpaid (UL)
+model LeaveType {
+  id               String    @id @default(uuid(7))
+  name             String
+  code             String // short code shown in reports, e.g. "CL"
+  yearlyDays       Float     @default(0) // default entitlement per calendar year (override per employee in LeaveBalance)
+  isUnpaid         Boolean   @default(false) // unpaid: no balance limit
+  isHalfDayAllowed Boolean   @default(true)
+  isActive         Boolean   @default(true)
+  isDeleted        Boolean   @default(false)
+  deletedAt        DateTime?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  companyId String
+  company   Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  balances     LeaveBalance[]
+  applications LeaveApplication[]
+
+  @@unique([companyId, code])
+  @@index([companyId, isDeleted])
+  @@map("leave_types")
+}
+
+// Spec 5.4: per employee / type / calendar year. "taken" and "pending" are always derived from applications.
+// remaining = (entitled ?? leaveType.yearlyDays) + carried + adjusted - taken - pending
+model LeaveBalance {
+  id        String   @id @default(uuid(7))
+  year      Int
+  entitled  Float? // null = use leaveType.yearlyDays
+  carried   Float    @default(0)
+  adjusted  Float    @default(0)
+  remarks   String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  companyId String
+  company   Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  employeeId String
+  employee   Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+
+  leaveTypeId String
+  leaveType   LeaveType @relation(fields: [leaveTypeId], references: [id], onDelete: Cascade)
+
+  @@unique([employeeId, leaveTypeId, year])
+  @@index([companyId, year])
+  @@map("leave_balances")
+}
+
+// LV-1: leave application. Weekends and holidays inside the range are not counted.
+model LeaveApplication {
+  id            String        @id @default(uuid(7))
+  fromDate      DateTime      @db.Date
+  toDate        DateTime      @db.Date
+  dayType       LeaveDayType  @default(FULL) // half day only when fromDate == toDate
+  dayCount      Float
+  reason        String
+  status        RequestStatus @default(PENDING)
+  actionById    String?
+  actionAt      DateTime?
+  actionRemarks String?
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  companyId String
+  company   Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  employeeId String
+  employee   Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+
+  leaveTypeId String
+  leaveType   LeaveType @relation(fields: [leaveTypeId], references: [id], onDelete: Restrict)
+
+  @@index([employeeId, fromDate])
+  @@index([companyId, status])
+  @@index([companyId, fromDate, toDate])
+  @@map("leave_applications")
+}

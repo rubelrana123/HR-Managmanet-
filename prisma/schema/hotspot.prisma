@@ -1,0 +1,27 @@
+// ATT-2 / spec 5.2: geofence for mobile punches
+model Hotspot {
+  id                                      String    @id @default(uuid(7))
+  name                                    String
+  latitude                                Float
+  longitude                               Float
+  address                                 String?
+  approvalRadius                          Int // metres, must be > 0
+  remoteAttendanceAllowed                 Boolean   @default(false)
+  approvalRequiredForOtherBranchEmployees Boolean   @default(false)
+  isActive                                Boolean   @default(true)
+  isDeleted                               Boolean   @default(false)
+  deletedAt                               DateTime?
+  createdAt                               DateTime  @default(now())
+  updatedAt                               DateTime  @updatedAt
+
+  companyId String
+  company   Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  branchId String
+  branch   Branch @relation(fields: [branchId], references: [id], onDelete: Cascade)
+
+  punches AttendancePunch[]
+
+  @@index([companyId, isDeleted])
+  @@map("hotspots")
+}

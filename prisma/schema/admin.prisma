@@ -1,18 +1,24 @@
+// Profile for system users (SUPER_ADMIN / ADMIN) who are not employees of the company.
 model Admin {
-    id            String    @id @default(uuid(7))
-    name          String
-    email         String    @unique
-    profilePhoto  String?
-    contactNumber String?
-    isDeleted     Boolean   @default(false)
-    createdAt     DateTime  @default(now())
-    updatedAt     DateTime  @updatedAt
-    deletedAt     DateTime?
+  id            String    @id @default(uuid(7))
+  name          String
+  email         String    @unique
+  profilePhoto  String?
+  contactNumber String?
+  isDeleted     Boolean   @default(false)
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  deletedAt     DateTime?
 
-    userId String @unique
-    user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId String @unique
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
 
-    @@index([email])
-    @@index([isDeleted])
-    @@map("admins")
+  // null for SUPER_ADMIN
+  companyId String?
+  company   Company? @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@index([email])
+  @@index([companyId])
+  @@index([isDeleted])
+  @@map("admins")
 }
