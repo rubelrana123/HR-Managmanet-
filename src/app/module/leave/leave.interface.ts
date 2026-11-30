@@ -6,6 +6,8 @@ export interface IApplyLeavePayload {
     toDate: string;   // "YYYY-MM-DD"
     dayType?: LeaveDayType; // FIRST_HALF / SECOND_HALF only for a single day
     reason: string;
+    /** HR / admin applying on an employee's behalf; omitted = the logged-in user */
+    employeeId?: string;
 }
 
 export type ILeavePreviewQuery = Omit<IApplyLeavePayload, "reason"> & {

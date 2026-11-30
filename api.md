@@ -41,6 +41,7 @@ It is updated every time a feature is added or changed. The newest changes are l
 
 | Date | What changed |
 |---|---|
+| 2026-11-29 | **Apply on behalf:** `POST /leaves`, `GET /leaves/my/preview` and `POST /visit-applications` accept an optional `employeeId`. ADMIN / HR_MANAGER use it to apply for an employee of their company (anyone else gets `403`); without it you apply for yourself, as before. All the usual checks (in service, balance, overlap, working days) run against that employee. The web dashboard uses this. |
 | 2026-11-28 | **Punch rule:** inside an office zone → `APPROVED` automatically; outside every zone (or no zone) → always `PENDING` for approval. Out-of-range punches are no longer refused, and branch remote-attendance settings no longer auto-approve them. |
 | 2026-11-28 | `PATCH /leaves/my/:id`: employees edit their own pending leave application; `GET /leaves/my/preview` accepts `excludeId`. |
 | 2026-11-26 | **Visit applications** (reference LV-2): `/visit-applications` (apply, my, cancel, approver queue, approve / reject). Approved days get attendance flag **V** (spec 5.1 rule 3); approving recomputes past days. `GET /attendance/my/today` returns `visitApplication`. Migration `*_visit_applications`. See [section 18](#18-visit-applications). |
@@ -715,7 +716,7 @@ Path: `/leaves`
 | Method | Path | Who | What it does |
 |---|---|---|---|
 | GET | `/leaves/my/preview?leaveTypeId=&fromDate=&toDate=&dayType=&excludeId=` | ADMIN, HR_MANAGER, EMPLOYEE | Day count, per-day breakdown and balance. Same checks as applying, nothing saved. `excludeId` = the pending application being edited (no clash with itself, its days are given back to the balance) |
-| POST | `/leaves` | same | Apply |
+| POST | `/leaves` | same | Apply. ADMIN / HR_MANAGER may add `employeeId` to apply for that employee |
 | GET | `/leaves/my` (`?status=&year=`) | same | Own applications, newest first |
 | GET | `/leaves/my/balances` (`?year=`) | same | Own balance per leave type |
 | PATCH | `/leaves/:id/cancel` | same | Cancel own pending application |
@@ -835,7 +836,7 @@ Whole days away at a client or site, applied for in advance and approved like le
 
 | Method | Path | Who | Body / query |
 |---|---|---|---|
-| POST | `/visit-applications` | ADMIN, HR_MANAGER, EMPLOYEE (with an employee profile) | `{ fromDate, toDate, clientName, purpose }` |
+| POST | `/visit-applications` | ADMIN, HR_MANAGER, EMPLOYEE (with an employee profile) | `{ fromDate, toDate, clientName, purpose, employeeId? }` (`employeeId`: HR / admin applying for that employee) |
 | GET | `/visit-applications/my` | same | `?status=&year=` |
 | PATCH | `/visit-applications/:id/cancel` | same | pending only |
 | GET | `/visit-applications` | managers + supervisor (direct reports) | `?status=PENDING` (default) `&employeeId=` (paginated) |

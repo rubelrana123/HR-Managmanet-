@@ -25,6 +25,31 @@ const getEmployeeOfUser = async (user: IRequestUser) => {
 }
 
 /**
+ * Who an application (leave, visit) is for: the user themself, or — when a manager passes
+ * `employeeId` — that employee of the manager's company (HR applying on an employee's behalf).
+ */
+const getApplicant = async (user: IRequestUser, employeeId?: string) => {
+    if (!employeeId) {
+        return getEmployeeOfUser(user);
+    }
+
+    if (!isManager(user)) {
+        throw new AppError(status.FORBIDDEN, "Only HR or admins can apply on behalf of another employee");
+    }
+
+    const employee = await prisma.employee.findFirst({
+        where: { id: employeeId, isDeleted: false, ...tenantUtils.companyScope(user) },
+        include: { branch: true, company: { select: { timeZone: true } } },
+    })
+
+    if (!employee) {
+        throw new AppError(status.NOT_FOUND, "Employee not found");
+    }
+
+    return employee;
+}
+
+/**
  * Which employees the user may see / act on:
  * managers → their company (super admin: all or ?companyId), employees → their direct subordinates.
  */
@@ -62,6 +87,7 @@ const assertCanManageEmployee = async (user: IRequestUser, employee: { id: strin
 export const employeeAccess = {
     isManager,
     getEmployeeOfUser,
+    getApplicant,
     employeeScope,
     assertCanManageEmployee,
 }

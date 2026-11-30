@@ -22,6 +22,8 @@ export interface IApplyVisitPayload {
     toDate: string;
     clientName: string;
     purpose: string;
+    /** HR / admin applying on an employee's behalf; omitted = the logged-in user */
+    employeeId?: string;
 }
 
 export interface IDecideVisitPayload {
@@ -101,7 +103,7 @@ const recompute = async (employeeId: string, fromDate: Date, toDate: Date) => {
 // ───────────── employee ─────────────
 
 const applyVisit = async (user: IRequestUser, payload: IApplyVisitPayload) => {
-    const employee = await employeeAccess.getEmployeeOfUser(user);
+    const employee = await employeeAccess.getApplicant(user, payload.employeeId);
     if (!IN_SERVICE_STATUSES.includes(employee.jobStatus)) {
         throw new AppError(status.FORBIDDEN, "Only in-service employees can apply for a visit");
     }

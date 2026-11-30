@@ -12,8 +12,9 @@ const withEmployeeProfile = [Role.ADMIN, Role.HR_MANAGER, Role.EMPLOYEE];
 // EMPLOYEE = supervisor of the requester (direct subordinates only)
 const approvers = [...managers, Role.EMPLOYEE];
 
-// requester (mobile app)
-router.post("/", checkAuth(...withEmployeeProfile), validateRequest(applyVisitZodSchema), VisitApplicationController.applyVisit);
+// requester (mobile app); apply + preview also take employeeId for HR / admin / super admin (apply on behalf)
+const applicants = [Role.SUPER_ADMIN, ...withEmployeeProfile];
+router.post("/", checkAuth(...applicants), validateRequest(applyVisitZodSchema), VisitApplicationController.applyVisit);
 router.get("/my", checkAuth(...withEmployeeProfile), VisitApplicationController.getMyVisits);
 router.patch("/:id/cancel", checkAuth(...withEmployeeProfile), VisitApplicationController.cancelVisit);
 

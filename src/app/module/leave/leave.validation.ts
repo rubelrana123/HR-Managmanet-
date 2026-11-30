@@ -20,16 +20,18 @@ const checkRange = (d: LeaveRange, ctx: z.RefinementCtx) => {
     }
 }
 
-export const applyLeaveZodSchema = z.object({
-    ...leaveRange,
-    reason: z.string("Reason is required").trim().min(3, "Reason must be at least 3 characters").max(500),
-}).superRefine(checkRange)
+const reason = z.string("Reason is required").trim().min(3, "Reason must be at least 3 characters").max(500);
+
+// employeeId: HR / admin applying on an employee's behalf (omit to apply for yourself)
+const onBehalfOf = { employeeId: z.uuid("Employee ID must be a valid UUID").optional() };
+
+export const applyLeaveZodSchema = z.object({ ...leaveRange, ...onBehalfOf, reason }).superRefine(checkRange)
 
 // excludeId: the pending application being edited (its own days are not a clash)
-export const leavePreviewQuerySchema = z.object({ ...leaveRange, excludeId: z.uuid().optional() }).superRefine(checkRange)
+export const leavePreviewQuerySchema = z.object({ ...leaveRange, ...onBehalfOf, excludeId: z.uuid().optional() }).superRefine(checkRange)
 
-// the requester edits a pending application: same fields and rules as applying
-export const updateMyLeaveZodSchema = applyLeaveZodSchema
+// the requester edits their own pending application: same fields and rules as applying
+export const updateMyLeaveZodSchema = z.object({ ...leaveRange, reason }).superRefine(checkRange)
 
 export const decideLeaveZodSchema = z.object({
     status: z.enum(["APPROVED", "REJECTED"], "Status must be APPROVED or REJECTED"),

@@ -225,7 +225,7 @@ const assertInService = (employee: { jobStatus: JobStatus }) => {
 
 /** Apply screen: day count + balance for the chosen dates (same checks as applying). */
 const previewLeave = async (user: IRequestUser, query: ILeavePreviewQuery) => {
-    const employee = await employeeAccess.getEmployeeOfUser(user);
+    const employee = await employeeAccess.getApplicant(user, query.employeeId);
     assertInService(employee);
 
     const existing = query.excludeId ? await findMyPending(query.excludeId, employee.id) : undefined;
@@ -271,8 +271,9 @@ const updateMyLeave = async (id: string, user: IRequestUser, payload: IApplyLeav
     return prisma.leaveApplication.findUniqueOrThrow({ where: { id }, include: { leaveType: { select: leaveTypeBrief } } });
 }
 
+/** Apply for yourself, or (HR / admin) for `payload.employeeId`. */
 const applyLeave = async (user: IRequestUser, payload: IApplyLeavePayload) => {
-    const employee = await employeeAccess.getEmployeeOfUser(user);
+    const employee = await employeeAccess.getApplicant(user, payload.employeeId);
     assertInService(employee);
 
     const plan = await planLeave(employee, payload, { requireActiveType: true });
