@@ -18,6 +18,12 @@ export const zPassword = (label = "Password") =>
 export const zEmail = (message = "Invalid email address") =>
     z.string(message).trim().toLowerCase().pipe(z.email(message));
 
+export const zEmployeePhoto = () =>
+    z.string().max(72_000, "Profile photo is too large").refine((value) =>
+        /^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/.test(value) ||
+        (/^https?:\/\//i.test(value) && z.url().safeParse(value).success),
+    "Profile photo must be an image upload or an HTTP(S) URL");
+
 // "HH:mm" (24h)
 export const zTimeString = (label = "Time") =>
     z.string(`${label} is required`).refine(dateTimeUtils.isValidTime, `${label} must be a valid time (HH:mm, 24h)`);

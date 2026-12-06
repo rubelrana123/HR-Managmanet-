@@ -1,5 +1,5 @@
 // Core employee record (EMP-1 "Info" tab + org placement).
-// Family, education, documents, bank accounts etc. will be added as separate tables later.
+// Optional profile sections have their own employee-owned rows.
 model Employee {
   id           String @id @default(uuid(7))
   employeeCode String
@@ -8,6 +8,7 @@ model Employee {
   middleName    String?
   lastName      String?
   email         String         @unique
+  contactEmail  String?
   mobileNumber  String?
   profilePhoto  String?
   gender        Gender
@@ -52,6 +53,10 @@ model Employee {
   supervisor   Employee?  @relation("EmployeeSupervisor", fields: [supervisorId], references: [id], onDelete: SetNull)
   subordinates Employee[] @relation("EmployeeSupervisor")
 
+  familyMembers EmployeeFamilyMember[]
+  educationRecords EmployeeEducation[]
+  employmentChanges EmployeeEmploymentChange[]
+
   // attendance
   attendancePolicyMappings  AttendancePolicyMapping[]
   attendancePunches         AttendancePunch[]
@@ -62,6 +67,11 @@ model Employee {
   // leave
   leaveBalances     LeaveBalance[]
   leaveApplications LeaveApplication[]
+  leaveEncashments  LeaveEncashment[]
+
+  // LV-4: leave group (null = leave types' default yearly days)
+  leaveGroupId String?
+  leaveGroup   LeaveGroup? @relation(fields: [leaveGroupId], references: [id], onDelete: SetNull)
 
   // tracking
   locationPings     LocationPing[]

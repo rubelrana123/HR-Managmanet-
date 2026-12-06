@@ -1,6 +1,6 @@
 import z from "zod";
 import { BloodGroup, Gender, JobStatus, MaritalStatus } from "../../../generated/prisma/enums";
-import { zEmail, zPassword } from "../../shared/zodHelpers";
+import { zDateString, zEmail, zEmployeePhoto, zPassword } from "../../shared/zodHelpers";
 
 const passwordSchema = zPassword();
 
@@ -25,23 +25,24 @@ export const createAdminZodSchema = z.object({
 
 export const createEmployeeZodSchema = z.object({
     password: passwordSchema,
-    role: z.enum(["EMPLOYEE", "HR_MANAGER"], "Role must be either EMPLOYEE or HR_MANAGER").optional(),
+    role: z.literal("EMPLOYEE").optional(),
     companyId: z.uuid("Company ID must be a valid UUID").optional(),
     employee: z.object({
-        employeeCode: z.string("Employee code is required").min(1, "Employee code is required").max(30, "Employee code must be at most 30 characters"),
-        firstName: z.string("First name is required").min(1, "First name is required").max(50, "First name must be at most 50 characters"),
+        employeeCode: z.string("Employee code is required").trim().min(1, "Employee code is required").max(30, "Employee code must be at most 30 characters"),
+        firstName: z.string("First name is required").trim().min(1, "First name is required").max(50, "First name must be at most 50 characters"),
         middleName: z.string("Middle name must be string").max(50).optional(),
-        lastName: z.string("Last name must be string").max(50).optional(),
+        lastName: z.string("Last name is required").trim().min(1, "Last name is required").max(50),
         email: zEmail(),
-        mobileNumber: z.string("Mobile number must be string").min(11, "Mobile number must be at least 11 characters").max(14, "Mobile number must be at most 14 characters").optional(),
-        profilePhoto: z.url("Profile photo must be a valid URL").optional(),
+        contactEmail: zEmail().optional(),
+        mobileNumber: z.string("Mobile number is required").trim().min(11, "Mobile number must be at least 11 characters").max(14, "Mobile number must be at most 14 characters"),
+        profilePhoto: zEmployeePhoto().optional(),
         gender: z.enum(Gender, "Gender must be MALE, FEMALE or OTHER"),
-        dateOfBirth: z.coerce.date("Date of birth must be a valid date").optional(),
+        dateOfBirth: zDateString("Date of birth").transform((date) => new Date(date)),
         joinDate: z.coerce.date("Join date must be a valid date"),
         nidOrSsn: z.string("NID must be string").optional(),
         nationality: z.string("Nationality must be string").optional(),
         maritalStatus: z.enum(MaritalStatus, "Invalid marital status").optional(),
-        bloodGroup: z.enum(BloodGroup, "Invalid blood group").optional(),
+        bloodGroup: z.enum(BloodGroup, "Select a valid blood group"),
         religion: z.string("Religion must be string").optional(),
         jobStatus: z.enum(JobStatus, "Invalid job status").optional(),
         isForeigner: z.boolean("isForeigner must be a boolean").optional(),

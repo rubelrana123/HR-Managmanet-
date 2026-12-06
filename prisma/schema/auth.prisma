@@ -4,6 +4,8 @@ model User {
   email              String
   emailVerified      Boolean    @default(false)
   role               Role       @default(EMPLOYEE)
+  permissionGrants   Json       @default("[]")
+  accessVersion      Int        @default(0)
   status             UserStatus @default(ACTIVE)
   needPasswordChange Boolean    @default(false)
   isDeleted          Boolean    @default(false)
@@ -72,4 +74,16 @@ model Verification {
 
   @@index([identifier])
   @@map("verification")
+}
+
+model UserAccessAudit {
+  id           String   @id @default(uuid(7))
+  targetUserId String
+  actorUserId  String
+  previous     Json
+  current      Json
+  createdAt    DateTime @default(now())
+
+  @@index([targetUserId, createdAt])
+  @@map("user_access_audit")
 }

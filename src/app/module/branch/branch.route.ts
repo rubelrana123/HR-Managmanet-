@@ -1,16 +1,16 @@
 import { Router } from "express";
 import { Role } from "../../../generated/prisma/enums";
-import { checkAuth } from "../../middleware/checkAuth";
+import { checkAuth, checkPermission } from "../../middleware/checkAuth";
 import { validateRequest } from "../../middleware/validateRequest";
 import { BranchController } from "./branch.controller";
 import { createBranchZodSchema, updateBranchZodSchema } from "./branch.validation";
 
 const router = Router();
 
-const managers = [Role.SUPER_ADMIN, Role.ADMIN, Role.HR_MANAGER];
+const managers = [Role.SUPER_ADMIN, Role.ADMIN];
 
 router.post("/",
-    checkAuth(...managers),
+    checkPermission("organization.write"),
     validateRequest(createBranchZodSchema),
     BranchController.createBranch);
 router.get("/",
@@ -20,7 +20,7 @@ router.get("/:id",
     checkAuth(...managers, Role.EMPLOYEE),
     BranchController.getBranchById);
 router.patch("/:id",
-    checkAuth(...managers),
+    checkPermission("organization.write"),
     validateRequest(updateBranchZodSchema),
     BranchController.updateBranch);
 router.delete("/:id",

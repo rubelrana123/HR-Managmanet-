@@ -1,0 +1,999 @@
+# RootTOP HR Management database design
+
+This document describes the PostgreSQL schema used by the backend. It covers authentication, companies, organization and employee records, attendance, leave, tracking and visits.
+
+- Physical tables and keys come from `prisma/schema/` and its migration history, including `20261130120000_leave_policies` and `20261205120000_employee_contact_email`.
+- The service notes describe rules from `src/app/module/` and tenant scoping from `src/app/utils/tenant.ts` and `src/app/utils/employeeAccess.ts`.
+- The diagrams use Mermaid notation. `||` means one, `|o` or `o|` means zero or one, and `o{` means zero or more. All shown edges are foreign keys. Models use standalone primary keys, so edges are non-identifying.
+
+## Optional employee sections and dated changes
+
+Migration `20261205140000_employee_records_history` adds three one-to-many relationships. Each child has an independent primary key and an indexed employee foreign key with cascading deletion. Company scope is inherited through the parent employee.
+
+```mermaid
+erDiagram
+    employees ||--o{ employee_family_members : has
+    employees ||--o{ employee_education : has
+    employees ||--o{ employee_employment_changes : has
+```
+
+Family records store name, relationship, phone, date of birth, occupation and nominee share. Education records store qualification, institution, field of study, passing year and result. Employment changes store the effective date, selected field changes, previous and destination labels, actor, reason and processing state. The worker uses the state/effective-date index to find pending changes. Application and the audit update share one transaction.
+
+## Entity relationship diagrams
+
+### Identity and organization
+
+```mermaid
+erDiagram
+    COMPANY["companies"]
+    USER["user"]
+    SESSION["session"]
+    ACCOUNT["account"]
+    VERIFICATION["verification"]
+    ADMIN["admins"]
+    BRANCH["branches"]
+    DEPARTMENT["departments"]
+    DESIGNATION["designations"]
+    EMPLOYEE["employees"]
+    LEAVE_GROUP["leave_groups"]
+    COMPANY |o..o{ USER : companyId
+    USER ||..o{ SESSION : userId
+    USER ||..o{ ACCOUNT : userId
+    USER ||..o| ADMIN : userId
+    COMPANY |o..o{ ADMIN : companyId
+    COMPANY ||..o{ BRANCH : companyId
+    COMPANY ||..o{ DEPARTMENT : companyId
+    COMPANY ||..o{ DESIGNATION : companyId
+    USER ||..o| EMPLOYEE : userId
+    COMPANY ||..o{ EMPLOYEE : companyId
+    BRANCH |o..o{ EMPLOYEE : branchId
+    DEPARTMENT |o..o{ EMPLOYEE : departmentId
+    DESIGNATION |o..o{ EMPLOYEE : designationId
+    EMPLOYEE |o..o{ EMPLOYEE : supervisorId
+    LEAVE_GROUP |o..o{ EMPLOYEE : leaveGroupId
+```
+
+### Attendance and calendars
+
+```mermaid
+erDiagram
+    ATTENDANCE_POLICY["attendance_policies"]
+    ATTENDANCE_POLICY_DAY["attendance_policy_days"]
+    ATTENDANCE_POLICY_MAPPING["attendance_policy_mappings"]
+    HOLIDAY["holidays"]
+    HOLIDAY_SCOPE["holiday_scopes"]
+    HOTSPOT["hotspots"]
+    ATTENDANCE_PUNCH["attendance_punches"]
+    DAILY_ATTENDANCE["daily_attendances"]
+    ATTENDANCE_RECONCILIATION["attendance_reconciliations"]
+    ATTENDANCE_DELETION["attendance_deletions"]
+    ATTENDANCE_CONFIGURATION["attendance_configurations"]
+    COMPANY["companies"]
+    BRANCH["branches"]
+    DEPARTMENT["departments"]
+    EMPLOYEE["employees"]
+    COMPANY ||..o{ ATTENDANCE_POLICY : companyId
+    ATTENDANCE_POLICY ||..o{ ATTENDANCE_POLICY_DAY : policyId
+    COMPANY ||..o{ ATTENDANCE_POLICY_MAPPING : companyId
+    ATTENDANCE_POLICY ||..o{ ATTENDANCE_POLICY_MAPPING : policyId
+    BRANCH |o..o{ ATTENDANCE_POLICY_MAPPING : branchId
+    DEPARTMENT |o..o{ ATTENDANCE_POLICY_MAPPING : departmentId
+    EMPLOYEE |o..o{ ATTENDANCE_POLICY_MAPPING : employeeId
+    COMPANY ||..o{ HOLIDAY : companyId
+    HOLIDAY ||..o{ HOLIDAY_SCOPE : holidayId
+    BRANCH |o..o{ HOLIDAY_SCOPE : branchId
+    DEPARTMENT |o..o{ HOLIDAY_SCOPE : departmentId
+    COMPANY ||..o{ HOTSPOT : companyId
+    BRANCH ||..o{ HOTSPOT : branchId
+    COMPANY ||..o{ ATTENDANCE_PUNCH : companyId
+    EMPLOYEE ||..o{ ATTENDANCE_PUNCH : employeeId
+    HOTSPOT |o..o{ ATTENDANCE_PUNCH : hotspotId
+    COMPANY ||..o{ DAILY_ATTENDANCE : companyId
+    EMPLOYEE ||..o{ DAILY_ATTENDANCE : employeeId
+    ATTENDANCE_POLICY |o..o{ DAILY_ATTENDANCE : attendancePolicyId
+    COMPANY ||..o{ ATTENDANCE_RECONCILIATION : companyId
+    EMPLOYEE ||..o{ ATTENDANCE_RECONCILIATION : employeeId
+    COMPANY ||..o{ ATTENDANCE_DELETION : companyId
+    EMPLOYEE ||..o{ ATTENDANCE_DELETION : employeeId
+    COMPANY ||..o| ATTENDANCE_CONFIGURATION : companyId
+```
+
+### Leave and encashment
+
+```mermaid
+erDiagram
+    LEAVE_TYPE["leave_types"]
+    LEAVE_APPLICATION["leave_applications"]
+    LEAVE_BALANCE["leave_balances"]
+    LEAVE_YEAR["leave_years"]
+    LEAVE_GROUP["leave_groups"]
+    LEAVE_GROUP_TYPE["leave_group_types"]
+    LEAVE_PROCESS_POLICY["leave_process_policies"]
+    LEAVE_ENCASHMENT_POLICY["leave_encashment_policies"]
+    LEAVE_ENCASHMENT["leave_encashments"]
+    COMPANY["companies"]
+    EMPLOYEE["employees"]
+    COMPANY ||..o{ LEAVE_TYPE : companyId
+    COMPANY ||..o{ LEAVE_APPLICATION : companyId
+    EMPLOYEE ||..o{ LEAVE_APPLICATION : employeeId
+    LEAVE_TYPE ||..o{ LEAVE_APPLICATION : leaveTypeId
+    COMPANY ||..o{ LEAVE_BALANCE : companyId
+    EMPLOYEE ||..o{ LEAVE_BALANCE : employeeId
+    LEAVE_TYPE ||..o{ LEAVE_BALANCE : leaveTypeId
+    COMPANY ||..o{ LEAVE_YEAR : companyId
+    COMPANY ||..o{ LEAVE_GROUP : companyId
+    LEAVE_GROUP ||..o{ LEAVE_GROUP_TYPE : leaveGroupId
+    LEAVE_TYPE ||..o{ LEAVE_GROUP_TYPE : leaveTypeId
+    COMPANY ||..o| LEAVE_PROCESS_POLICY : companyId
+    COMPANY ||..o| LEAVE_ENCASHMENT_POLICY : companyId
+    COMPANY ||..o{ LEAVE_ENCASHMENT : companyId
+    EMPLOYEE ||..o{ LEAVE_ENCASHMENT : employeeId
+    LEAVE_TYPE ||..o{ LEAVE_ENCASHMENT : leaveTypeId
+```
+
+### Tracking and visits
+
+```mermaid
+erDiagram
+    LOCATION_PING["location_pings"]
+    PLACE_CACHE["place_cache"]
+    FIELD_VISIT["field_visits"]
+    VISIT_APPLICATION["visit_applications"]
+    COMPANY["companies"]
+    EMPLOYEE["employees"]
+    COMPANY ||..o{ LOCATION_PING : companyId
+    EMPLOYEE ||..o{ LOCATION_PING : employeeId
+    COMPANY ||..o{ FIELD_VISIT : companyId
+    EMPLOYEE ||..o{ FIELD_VISIT : employeeId
+    COMPANY ||..o{ VISIT_APPLICATION : companyId
+    EMPLOYEE ||..o{ VISIT_APPLICATION : employeeId
+```
+
+## How the backend uses the schema
+
+- **Tenant boundaries.** `companyId` identifies the tenant on most business records. The backend scopes tenant queries and validates cross-record assignments. The individual foreign keys ensure referenced records exist. Same-company membership across multiple foreign keys is enforced by services where they validate assignments.
+- **Authorization.** `user` holds the role. A user can have an administrative profile, an employee profile, or neither. A supervisor is an employee linked through `employees.supervisorId`. Supervisor queries use the direct-report relationship. The database does not impose mutual exclusion between the two profile types.
+- **Attendance projection.** The attendance engine combines approved punches, the effective attendance policy and weekday, holiday scope, approved leave and approved visit applications. It writes one `daily_attendances` row per employee and office work date. Local dates follow the employee’s branch time zone or the company default.
+- **Leave balance.** The year stored on `leave_balances` and `leave_encashments` is the year in which the configured leave year ends. The calendar service falls back to a calendar year in supported date ranges. The numeric year is interpreted in company scope and has no foreign key to `leave_years`. The service derives remaining days from entitlement, carry-forward and adjustments, minus approved, pending and encashed days. Entitlement uses the individual override, then the group entitlement, then the leave type default.
+- **Leave policies.** One process policy and one encashment policy may exist per company. The backend provides defaults when their rows are absent. `leave_encashment_policies.leaveTypeIds` is a text array validated by the service, with no foreign key on individual elements. Leave-year overlap and the end-year key are validated in the service. PostgreSQL enforces uniqueness of `(companyId, startDate)`.
+- **Auditing and deletion.** Actor fields such as `actionById`, `deletedById`, `closedById`, `updatedById` and `createdById` are scalar IDs wherever they appear in this schema. They have no database foreign key. Tables with `isDeleted` and `deletedAt` support soft deletion through the backend. The FK delete actions below apply to physical deletes.
+- **Tracking and reporting.** `location_pings` and `field_visits` store operational activity. `place_cache` is shared across companies and has no foreign keys. Timeline and reporting endpoints compute responses from operational data. They have no dedicated persisted report or timeline tables.
+
+## Physical data dictionary
+
+Each table lists stored columns, Prisma types with native overrides where used, nullability, declared defaults and keys. `@updatedAt` is maintained by Prisma. `uuid(7)` in a `String` field supplies an identifier through Prisma while the SQL column uses text. A dash means the schema declares no value for that entry.
+
+### Identity and organization
+
+#### `companies`
+
+Tenant identity, contact details, branding, subscription dates and default time zone. Prisma model `Company` in `prisma/schema/company.prisma`.
+
+| Column | Type | Nullable | Default or update behavior | Key | Sher nice Sime domana chair for tischu stil, LPS, economics, etake vertical in its malth report Junto Puru chain new rhetoric core chunker or doca rasta choute hosh qui shut acting bruns thu brillo sh port chol, art ar packet gas siliner evki football clubshal chust bathhote khullo bosung dwara citi e ustla vobon khoroch doskoti dollar s shadharu mano sherka thusun drakon a shud company nokar actal landmark timbox protonbar u dcar shalm thit, kere teker government shoman tax fakir mamla soha three art bchure shaja shadaru mano serca ser bsunda tokuna shot tack company dhaker actal landmark tingbox shnasom mordhi to certeker government struma tax fakir mamla soba three art bchure shajav London company chalt s comity s shorker ke bekets the ho so biskot rubesi e shomota monera pattern bars, du huzar no shale government la bsun dwara ne shomott shop charbi si dance gurt a media empare e s west media group Bangladesh proteding kalircontho, dai lish, Bangla News twenty four news twenty four t sports radio capital, siment or authori company newspaper candola. Newspaper to khna Utton khopor chut Jupkure cothabul airporter pond robs tartru shale khwar air website dwarvini ata moida su itet top brand d har sherbaro vitumin plantour aked for shona oil refinry, gold refinery, vishal steel plant chtugam stock exchanger phochi shot ansor share dwish chollisch codica. Head contract baste or though import our export me lin acts barro k dollar quintha act a prosno court th brythor project, takta shilo cotating Uttor Bank, do phi shale short hot thought bank loan prayer chaud h no so go to ermud kelap sharp so agaro sud national bank loan shilo than so uno shut juno nethary to shar gun economics r no big to fail loan jokhon atobo echan actors coat eth of factry ethorject shilo go th u bank do hils or joth hot th brosh rupeer mot bank loan pray chauthry share no so cari kela phat so agaro motiv national banking loan shilo than so uno shut borrow nitharito shicha ne act prosnowt vishal steel plant chtrugam stock exchanger photchi shot short share no dw so lish coding ramppal bdutke a shi lakton goilla short bulk head contract dwarzed bastes or though import or export me linding sho barro k dollar, quinto ecane actual bord of factry ath board of project shilocoth bank do huge shale short jothe bosh rupe mot bank loan prai chauthry share squat mud kelap sh sh sh so agaro motiv national bank loan shilo than so uno shut no nithary to shar art gnomics arms to big to fail loan jok on atobod homping duple bank dobel bank or company kemper power bage or to net most tapshake bach or in political settlement mane borough product bany borough rastrycase access thic you modo shosta loan comożari economic start ulo rent rent choturta chol thu half chobicial bas july shuddh shatul sherchar sina shatte wav share boy sh neck b shop showing shot no b n p xmate d cangul to lear bolen leadership uptur stag mr turn d pha no shamat charding a national bank lonie bhoshrake picture suvida high court photo airport holo shark khub drug neha occc jun shir vides chavani charga dwards shale a dlott uterrades basta listed company thade prai harch so uno sat cotitach share shot bank account free scora dubair boards khalify act a flat job radish drunki dowan commission a si o v jore chairman arthar street case melena shampot pray shats church switserland british virginia islands shure sent kits and navis pursue j d s n gurico totar solt punktes d'dcembor dwer february than national bank loan set rubbi so keruddo mamla to munirag bin igulo econo ofiżo gdho a do rain dcata hishaber k shop churscar rchae busu raper meal shocks listed a high shap public drive show short vot church brillo ए खर्चा द शो पुण्य रुकुलिडा का लाइक पोरे बिक्री नेमिया शेर कुटी और लोकसमा तीन सौ तेईस कुटी लगाई चोल सी लोटर उत्पादन खमोदर मात्र तीन भागीर एग भागी पचाल जुलाई सिक्सटीन बीक्री मात्र एक ट्रेश को टीटाक हिंदू शूदर और थाउन खड़ी कंपनी जा कुर्स तीन गुने रोबी शी भरकुर्म एग चार हज़ार पाँच सौ दूई जन्मते ने so US Jule Deser Bush Ashul Ożon Cotota Purrogrup Rhisha Plick Motada Ishab gore shops balo shumo chure बीकरी पुनरोथिक पी शार खुली रखा मल्खोर वाद डिले देश जीडीप टेवोदन motnosmic acting shuno d shmick dwish shute chutai no quinto a solu power gd shotang she assolp power bars tischure race b ne banker lone ricata ar photricar e d huma sha kut leca psar kutha s shlak s sharku besize loan keltaka shispur jush appnara mrmo to s shathero namonutk jomate ki gol per arta ddika threb s shavth ne bolte hor shale gulsha ne cole s shatri mritul घटl eMd Sime Shovan Anvire Namash tunte in Uber chal march Adalki khlas thinpulibar appeli core Hours Aphil Shonani, John Grohne corechnota e eco ne adapt. E bar frezhi, Jomite Jandick Shop Show, Duhashers Shale Notun BNP of my khomotash shidn to news dhora, abassica Uttur City Corporate Udhine. Caruhn Athor, Ilakata, so Pranizen nhome security, new show gate, holding taxer both lejo service charge basin drawl collection private plot quinle proticative barty, d'laktaka group catite bhoshra d edaka rasta or noire khor. Econothle Moneh Bangladesh, alada kunodeshyats hubita huh hon pharmate low capital capital media taka armidia th powers access or access loan ar short kalkulation, du huge hour, du huge huge huge doibary mamlate tocon phochure government kmotani etahi shi plattna khore ratter plaquet in to a khono oh hince pros no boshraki shunoce keep or shopful ughtar golf no que krony capitalizm merg golf jh b sha board hhomoter chai no que d hoi jugti show comment lick. Kolkata cot mathhai
+|---|---|---|---|---|
+| `id` | `String` | No | `uuid(7)` | PK |
+| `name` | `String` | No | — | — |
+| `subDomain` | `String` | No | — | Unique |
+| `logoUrl` | `String` | Yes | — | — |
+| `faviconUrl` | `String` | Yes | — | — |
+| `address` | `String` | Yes | — | — |
+| `contactEmail` | `String` | Yes | — | — |
+| `contactNumber` | `String` | Yes | — | — |
+| `footerContactInfo` | `String` | Yes | — | — |
+| `dateFormat` | `String` | No | `"DD-MM-YYYY"` | — |
+| `timeZone` | `String` | No | `"Asia/Dhaka"` | — |
+| `employeeCodeAutoGenerate` | `Boolean` | No | `false` | — |
+| `serviceExpiryDate` | `DateTime` | Yes | — | — |
+| `paymentReminderStartDate` | `DateTime` | Yes | — | — |
+| `isDeleted` | `Boolean` | No | `false` | — |
+| `deletedAt` | `DateTime` | Yes | — | — |
+| `createdAt` | `DateTime` | No | `now()` | — |
+| `updatedAt` | `DateTime` | No | `@updatedAt` | — |
+
+- Index on `isDeleted`.
+
+#### `user`
+
+Sign-in identity, role and account status. Platform users can have a null company. Prisma model `User` in `prisma/schema/auth.prisma`.
+
+| Column | Type | Nullable | Default or update behavior | Key |
+|---|---|---|---|---|
+| `id` | `String` | No | — | PK |
+| `name` | `String` | No | — | — |
+| `email` | `String` | No | — | — |
+| `emailVerified` | `Boolean` | No | `false` | — |
+| `role` | `Role` | No | `EMPLOYEE` | — |
+| `status` | `UserStatus` | No | `ACTIVE` | — |
+| `needPasswordChange` | `Boolean` | No | `false` | — |
+| `isDeleted` | `Boolean` | No | `false` | — |
+| `deletedAt` | `DateTime` | Yes | — | — |
+| `image` | `String` | Yes | — | — |
+| `createdAt` | `DateTime` | No | `now()` | — |
+| `updatedAt` | `DateTime` | No | `@updatedAt` | — |
+| `companyId` | `String` | Yes | — | FK |
+
+- `companyId` references `companies.id`. On delete `CASCADE`. On update `CASCADE`.
+- Unique constraint on `email`.
+- Index on `companyId`.
+
+#### `session`
+
+Better Auth session tokens and expiry. Prisma model `Session` in `prisma/schema/auth.prisma`.
+
+| Column | Type | Nullable | Default or update behavior | Key |
+|---|---|---|---|---|
+| `id` | `String` | No | — | PK |
+| `expiresAt` | `DateTime` | No | — | — |
+| `token` | `String` | No | — | — |
+| `createdAt` | `DateTime` | No | `now()` | — |
+| `updatedAt` | `DateTime` | No | `@updatedAt` | — |
+| `ipAddress` | `String` | Yes | — | — |
+| `userAgent` | `String` | Yes | — | — |
+| `userId` | `String` | No | — | FK |
+
+- `userId` references `user.id`. On delete `CASCADE`. On update `CASCADE`.
+- Unique constraint on `token`.
+- Index on `userId`.
+
+#### `account`
+
+Better Auth provider account and optional credential fields. Prisma model `Account` in `prisma/schema/auth.prisma`.
+
+| Column | Type | Nullable | Default or update behavior | Key |
+|---|---|---|---|---|
+| `id` | `String` | No | — | PK |
+| `accountId` | `String` | No | — | — |
+| `providerId` | `String` | No | — | — |
+| `userId` | `String` | No | — | FK |
+| `accessToken` | `String` | Yes | — | — |
+| `refreshToken` | `String` | Yes | — | — |
+| `idToken` | `String` | Yes | — | — |
+| `accessTokenExpiresAt` | `DateTime` | Yes | — | — |
+| `refreshTokenExpiresAt` | `DateTime` | Yes | — | — |
+| `scope` | `String` | Yes | — | — |
+| `password` | `String` | Yes | — | — |
+| `createdAt` | `DateTime` | No | `now()` | — |
+| `updatedAt` | `DateTime` | No | `@updatedAt` | — |
+
+- `userId` references `user.id`. On delete `CASCADE`. On update `CASCADE`.
+- Index on `userId`.
+
+#### `verification`
+
+Better Auth verification values indexed by identifier. Prisma model `Verification` in `prisma/schema/auth.prisma`.
+
+| Column | Type | Nullable | Default or update behavior | Key |
+|---|---|---|---|---|
+| `id` | `String` | No | — | PK |
+| `identifier` | `String` | No | — | — |
+| `value` | `String` | No | — | — |
+| `expiresAt` | `DateTime` | No | — | — |
+| `createdAt` | `DateTime` | No | `now()` | — |
+| `updatedAt` | `DateTime` | No | `@updatedAt` | — |
+
+- Index on `identifier`.
+
+#### `admins`
+
+Administrative profile attached to an account. Prisma model `Admin` in `prisma/schema/admin.prisma`.
+
+| Column | Type | Nullable | Default or update behavior | Key |
+|---|---|---|---|---|
+| `id` | `String` | No | `uuid(7)` | PK |
+| `name` | `String` | No | — | — |
+| `email` | `String` | No | — | Unique |
+| `profilePhoto` | `String` | Yes | — | — |
+| `contactNumber` | `String` | Yes | — | — |
+| `isDeleted` | `Boolean` | No | `false` | — |
+| `createdAt` | `DateTime` | No | `now()` | — |
+| `updatedAt` | `DateTime` | No | `@updatedAt` | — |
+| `deletedAt` | `DateTime` | Yes | — | — |
+| `userId` | `String` | No | — | Unique, FK |
+| `companyId` | `String` | Yes | — | FK |
+
+- `userId` references `user.id`. On delete `CASCADE`. On update `CASCADE`.
+- `companyId` references `companies.id`. On delete `CASCADE`. On update `CASCADE`.
+- Index on `email`.
+- Index on `companyId`.
+- Index on `isDeleted`.
+
+#### `branches`
+
+Office location and optional time-zone override. Prisma model `Branch` in `prisma/schema/branch.prisma`.
+
+| Column | Type | Nullable | Default or update behavior | Key |
+|---|---|---|---|---|
+| `id` | `String` | No | `uuid(7)` | PK |
+| `name` | `String` | No | — | — |
+| `isHeadOffice` | `Boolean` | No | `false` | — |
+| `allowRemoteAttendance` | `Boolean` | No | `false` | — |
+| `requiredRemoteAttendanceApproval` | `Boolean` | No | `true` | — |
+| `allowRadius` | `Int` | No | `100` | — |
+| `timeZone` | `String` | Yes | — | — |
+| `address` | `String` | Yes | — | — |
+| `isDeleted` | `Boolean` | No | `false` | — |
+| `deletedAt` | `DateTime` | Yes | — | — |
+| `createdAt` | `DateTime` | No | `now()` | — |
+| `updatedAt` | `DateTime` | No | `@updatedAt` | — |
+| `companyId` | `String` | No | — | FK |
+
+- `companyId` references `companies.id`. On delete `CASCADE`. On update `CASCADE`.
+- Unique constraint on `companyId`, `name`.
+- Index on `companyId`, `isDeleted`.
+
+#### `departments`
+
+Company department directory. Prisma model `Department` in `prisma/schema/department.prisma`.
+
+| Column | Type | Nullable | Default or update behavior | Key |
+|---|---|---|---|---|
+| `id` | `String` | No | `uuid(7)` | PK |
+| `code` | `String` | No | — | — |
+| `name` | `String` | No | — | — |
+| `description` | `String @db.Text` | Yes | — | — |
+| `isActive` | `Boolean` | No | `true` | — |
+| `isDeleted` | `Boolean` | No | `false` | — |
+| `deletedAt` | `DateTime` | Yes | — | — |
+| `createdAt` | `DateTime` | No | `now()` | — |
+| `updatedAt` | `DateTime` | No | `@updatedAt` | — |
+| `companyId` | `String` | No | — | FK |
+
+- `companyId` references `companies.id`. On delete `CASCADE`. On update `CASCADE`.
+- Unique constraint on `companyId`, `code`.
+- Index on `companyId`, `isDeleted`.
+
+#### `designations`
+
+Company job titles and sort positions. Prisma model `Designation` in `prisma/schema/designation.prisma`.
+
+| Column | Type | Nullable | Default or update behavior | Key |
+|---|---|---|---|---|
+| `id` | `String` | No | `uuid(7)` | PK |
+| `code` | `String` | No | — | — |
+| `name` | `String` | No | — | — |
+| `shortName` | `String` | Yes | — | — |
+| `position` | `Int` | No | `0` | — |
+| `isActive` | `Boolean` | No | `true` | — |
+| `isDeleted` | `Boolean` | No | `false` | — |
+| `deletedAt` | `DateTime` | Yes | — | — |
+| `createdAt` | `DateTime` | No | `now()` | — |
+| `updatedAt` | `DateTime` | No | `@updatedAt` | — |
+| `companyId` | `String` | No | — | FK |
+
+- `companyId` references `companies.id`. On delete `CASCADE`. On update `CASCADE`.
+- Unique constraint on `companyId`, `code`.
+- Index on `companyId`, `isDeleted`.
+
+#### `employees`
+
+Employee identity, employment details, organization assignments and reporting line. Prisma model `Employee` in `prisma/schema/employee.prisma`.
+
+| Column | Type | Nullable | Default or update behavior | Key |
+|---|---|---|---|---|
+| `id` | `String` | No | `uuid(7)` | PK |
+| `employeeCode` | `String` | No | — | — |
+| `firstName` | `String` | No | — | — |
+| `middleName` | `String` | Yes | — | — |
+| `lastName` | `String` | Yes | — | — |
+| `email` | `String` | No | — | Unique |
+| `contactEmail` | `String` | Yes | — | — |
+| `mobileNumber` | `String` | Yes | — | — |
+| `profilePhoto` | `String` | Yes | — | — |
+| `gender` | `Gender` | No | — | — |
+| `dateOfBirth` | `DateTime @db.Date` | Yes | — | — |
+| `joinDate` | `DateTime @db.Date` | No | — | — |
+| `nidOrSsn` | `String` | Yes | — | — |
+| `nationality` | `String` | Yes | — | — |
+| `maritalStatus` | `MaritalStatus` | Yes | — | — |
+| `bloodGroup` | `BloodGroup` | Yes | — | — |
+| `religion` | `String` | Yes | — | — |
+| `jobStatus` | `JobStatus` | No | `ACTIVE` | — |
+| `isForeigner` | `Boolean` | No | `false` | — |
+| `hideInDirectory` | `Boolean` | No | `false` | — |
+| `isTrackingEnabled` | `Boolean` | No | `true` | — |
+| `separationDate` | `DateTime @db.Date` | Yes | — | — |
+| `isDeleted` | `Boolean` | No | `false` | — |
+| `deletedAt` | `DateTime` | Yes | — | — |
+| `createdAt` | `DateTime` | No | `now()` | — |
+| `updatedAt` | `DateTime` | No | `@updatedAt` | — |
+| `userId` | `String` | No | — | Unique, FK |
+| `companyId` | `String` | No | — | FK |
+| `branchId` | `String` | Yes | — | FK |
+| `departmentId` | `String` | Yes | — | FK |
+| `designationId` | `String` | Yes | — | FK |
+| `supervisorId` | `String` | Yes | — | FK |
+| `leaveGroupId` | `String` | Yes | — | FK |
+
+- `userId` references `user.id`. On delete `CASCADE`. On update `CASCADE`.
+- `companyId` references `companies.id`. On delete `CASCADE`. On update `CASCADE`.
+- `branchId` references `branches.id`. On delete `SET NULL`. On update `CASCADE`.
+- `departmentId` references `departments.id`. On delete `SET NULL`. On update `CASCADE`.
+- `designationId` references `designations.id`. On delete `SET NULL`. On update `CASCADE`.
+- `supervisorId` references `employees.id`. On delete `SET NULL`. On update `CASCADE`.
+- `leaveGroupId` references `leave_groups.id`. On delete `SET NULL`. On update `CASCADE`.
+- Unique constraint on `companyId`, `employeeCode`.
+- Index on `companyId`, `isDeleted`.
+- Index on `branchId`.
+- Index on `departmentId`.
+- Index on `supervisorId`.
+
+### Attendance and calendars
+
+#### `attendance_policies`
+
+Attendance schedule, grace rules and reporting settings. Prisma model `AttendancePolicy` in `prisma/schema/attendancePolicy.prisma`.
+
+| Column | Type | Nullable | Default or update behavior | Key |
+|---|---|---|---|---|
+| `id` | `String` | No | `uuid(7)` | PK |
+| `name` | `String` | No | — | — |
+| `effectiveFrom` | `DateTime @db.Date` | No | — | — |
+| `hasDifferentInTimes` | `Boolean` | No | `false` | — |
+| `excludeFromOtAndDeduction` | `Boolean` | No | `false` | — |
+| `excludeFromAttendanceReport` | `Boolean` | No | `false` | — |
+| `discardWeekendAttendance` | `Boolean` | No | `false` | — |
+| `isActive` | `Boolean` | No | `true` | — |
+| `isDeleted` | `Boolean` | No | `false` | — |
+| `deletedAt` | `DateTime` | Yes | — | — |
+| `createdAt` | `DateTime` | No | `now()` | — |
+| `updatedAt` | `DateTime` | No | `@updatedAt` | — |
+| `companyId` | `String` | No | — | FK |
+
+- `companyId` references `companies.id`. On delete `CASCADE`. On update `CASCADE`.
+- Unique constraint on `companyId`, `name`.
+- Index on `companyId`, `isDeleted`.
+
+#### `attendance_policy_days`
+
+Schedule and day type for one weekday within a policy. Prisma model `AttendancePolicyDay` in `prisma/schema/attendancePolicy.prisma`.
+
+| Column | Type | Nullable | Default or update behavior | Key |
+|---|---|---|---|---|
+| `id` | `String` | No | `uuid(7)` | PK |
+| `weekday` | `Int` | No | — | — |
+| `dayType` | `DayType` | No | `WORKING` | — |
+| `inTime` | `String` | No | — | — |
+| `workingHours` | `Float` | No | `8` | — |
+| `delayBufferMinutes` | `Int` | No | `0` | — |
+| `extremeDelayBufferMinutes` | `Int` | No | `0` | — |
+| `earlyOutTime` | `String` | Yes | — | — |
+| `breakTimeMinutes` | `Int` | No | `0` | — |
+| `policyId` | `String` | No | — | FK |
+
+- `policyId` references `attendance_policies.id`. On delete `CASCADE`. On update `CASCADE`.
+- Unique constraint on `policyId`, `weekday`.
+
+#### `attendance_policy_mappings`
+
+Effective-dated assignment to a company, branch, department or employee. Prisma model `AttendancePolicyMapping` in `prisma/schema/attendancePolicy.prisma`.
+
+| Column | Type | Nullable | Default or update behavior | Key |
+|---|---|---|---|---|
+| `id` | `String` | No | `uuid(7)` | PK |
+| `effectiveDate` | `DateTime @db.Date` | No | — | — |
+| `createdAt` | `DateTime` | No | `now()` | — |
+| `updatedAt` | `DateTime` | No | `@updatedAt` | — |
+| `companyId` | `String` | No | — | FK |
+| `policyId` | `String` | No | — | FK |
+| `branchId` | `String` | Yes | — | FK |
+| `departmentId` | `String` | Yes | — | FK |
+| `employeeId` | `String` | Yes | — | FK |
+
+- `companyId` references `companies.id`. On delete `CASCADE`. On update `CASCADE`.
+- `policyId` references `attendance_policies.id`. On delete `CASCADE`. On update `CASCADE`.
+- `branchId` references `branches.id`. On delete `CASCADE`. On update `CASCADE`.
+- `departmentId` references `departments.id`. On delete `CASCADE`. On update `CASCADE`.
+- `employeeId` references `employees.id`. On delete `CASCADE`. On update `CASCADE`.
+- Index on `companyId`, `effectiveDate`.
+- Index on `employeeId`.
+
+#### `holidays`
+
+Inclusive company holiday date range. Prisma model `Holiday` in `prisma/schema/holiday.prisma`.
+
+| Column | Type | Nullable | Default or update behavior | Key |
+|---|---|---|---|---|
+| `id` | `String` | No | `uuid(7)` | PK |
+| `description` | `String` | No | — | — |
+| `fromDate` | `DateTime @db.Date` | No | — | — |
+| `toDate` | `DateTime @db.Date` | No | — | — |
+| `numberOfDays` | `Int` | No | — | — |
+| `isDeleted` | `Boolean` | No | `false` | — |
+| `deletedAt` | `DateTime` | Yes | — | — |
+| `createdAt` | `DateTime` | No | `now()` | — |
+| `updatedAt` | `DateTime` | No | `@updatedAt` | — |
+| `companyId` | `String` | No | — | FK |
+
+- `companyId` references `companies.id`. On delete `CASCADE`. On update `CASCADE`.
+- Index on `companyId`, `fromDate`, `toDate`.
+
+#### `holiday_scopes`
+
+Optional branch and department filters for a holiday. Prisma model `HolidayScope` in `prisma/schema/holiday.prisma`.
+
+| Column | Type | Nullable | Default or update behavior | Key |
+|---|---|---|---|---|
+| `id` | `String` | No | `uuid(7)` | PK |
+| `holidayId` | `String` | No | — | FK |
+| `branchId` | `String` | Yes | — | FK |
+| `departmentId` | `String` | Yes | — | FK |
+
+- `holidayId` references `holidays.id`. On delete `CASCADE`. On update `CASCADE`.
+- `branchId` references `branches.id`. On delete `CASCADE`. On update `CASCADE`.
+- `departmentId` references `departments.id`. On delete `CASCADE`. On update `CASCADE`.
+- Index on `holidayId`.
+
+#### `hotspots`
+
+Branch geofence with coordinates and approval radius. Prisma model `Hotspot` in `prisma/schema/hotspot.prisma`.
+
+| Column | Type | Nullable | Default or update behavior | Key |
+|---|---|---|---|---|
+| `id` | `String` | No | `uuid(7)` | PK |
+| `name` | `String` | No | — | — |
+| `latitude` | `Float` | No | — | — |
+| `longitude` | `Float` | No | — | — |
+| `address` | `String` | Yes | — | — |
+| `approvalRadius` | `Int` | No | — | — |
+| `remoteAttendanceAllowed` | `Boolean` | No | `false` | — |
+| `approvalRequiredForOtherBranchEmployees` | `Boolean` | No | `false` | — |
+| `isActive` | `Boolean` | No | `true` | — |
+| `isDeleted` | `Boolean` | No | `false` | — |
+| `deletedAt` | `DateTime` | Yes | — | — |
+| `createdAt` | `DateTime` | No | `now()` | — |
+| `updatedAt` | `DateTime` | No | `@updatedAt` | — |
+| `companyId` | `String` | No | — | FK |
+| `branchId` | `String` | No | — | FK |
+
+- `companyId` references `companies.id`. On delete `CASCADE`. On update `CASCADE`.
+- `branchId` references `branches.id`. On delete `CASCADE`. On update `CASCADE`.
+- Index on `companyId`, `isDeleted`.
+
+#### `attendance_punches`
+
+Timestamped check-in or check-out with location, source and approval state. Prisma model `AttendancePunch` in `prisma/schema/attendance.prisma`.
+
+| Column | Type | Nullable | Default or update behavior | Key |
+|---|---|---|---|---|
+| `id` | `String` | No | `uuid(7)` | PK |
+| `punchTime` | `DateTime` | No | — | — |
+| `attendanceDate` | `DateTime @db.Date` | No | — | — |
+| `punchType` | `PunchType` | No | — | — |
+| `source` | `PunchSource` | No | `APP` | — |
+| `status` | `AttendanceApprovalStatus` | No | `APPROVED` | — |
+| `latitude` | `Float` | Yes | — | — |
+| `longitude` | `Float` | Yes | — | — |
+| `address` | `String` | Yes | — | — |
+| `distanceMeters` | `Float` | Yes | — | — |
+| `deviceId` | `String` | Yes | — | — |
+| `photoUrl` | `String` | Yes | — | — |
+| `remarks` | `String` | Yes | — | — |
+| `actionById` | `String` | Yes | — | — |
+| `actionAt` | `DateTime` | Yes | — | — |
+| `actionRemarks` | `String` | Yes | — | — |
+| `createdAt` | `DateTime` | No | `now()` | — |
+| `companyId` | `String` | No | — | FK |
+| `employeeId` | `String` | No | — | FK |
+| `hotspotId` | `String` | Yes | — | FK |
+
+- `companyId` references `companies.id`. On delete `CASCADE`. On update `CASCADE`.
+- `employeeId` references `employees.id`. On delete `CASCADE`. On update `CASCADE`.
+- `hotspotId` references `hotspots.id`. On delete `SET NULL`. On update `CASCADE`.
+- Index on `employeeId`, `attendanceDate`.
+- Index on `employeeId`, `punchTime`.
+- Index on `companyId`, `status`.
+
+#### `daily_attendances`
+
+Calculated per-employee daily attendance record. Prisma model `DailyAttendance` in `prisma/schema/attendance.prisma`.
+
+| Column | Type | Nullable | Default or update behavior | Key |
+|---|---|---|---|---|
+| `id` | `String` | No | `uuid(7)` | PK |
+| `attendanceDate` | `DateTime @db.Date` | No | — | — |
+| `inTime` | `DateTime` | Yes | — | — |
+| `outTime` | `DateTime` | Yes | — | — |
+| `inAddress` | `String` | Yes | — | — |
+| `outAddress` | `String` | Yes | — | — |
+| `workingMinutes` | `Int` | No | `0` | — |
+| `policyInTime` | `String` | Yes | — | — |
+| `policyOutTime` | `String` | Yes | — | — |
+| `flag` | `AttendanceFlag` | No | — | — |
+| `lateMinutes` | `Int` | No | `0` | — |
+| `earlyOutMinutes` | `Int` | No | `0` | — |
+| `isEarlyOut` | `Boolean` | No | `false` | — |
+| `isMissedOut` | `Boolean` | No | `false` | — |
+| `isManuallyEdited` | `Boolean` | No | `false` | — |
+| `remarks` | `String` | Yes | — | — |
+| `createdAt` | `DateTime` | No | `now()` | — |
+| `updatedAt` | `DateTime` | No | `@updatedAt` | — |
+| `companyId` | `String` | No | — | FK |
+| `employeeId` | `String` | No | — | FK |
+| `attendancePolicyId` | `String` | Yes | — | FK |
+
+- `companyId` references `companies.id`. On delete `CASCADE`. On update `CASCADE`.
+- `employeeId` references `employees.id`. On delete `CASCADE`. On update `CASCADE`.
+- `attendancePolicyId` references `attendance_policies.id`. On delete `SET NULL`. On update `CASCADE`.
+- Unique constraint on `employeeId`, `attendanceDate`.
+- Index on `companyId`, `attendanceDate`.
+- Index on `companyId`, `flag`.
+
+#### `attendance_reconciliations`
+
+Employee request to correct check-in or check-out times. Prisma model `AttendanceReconciliation` in `prisma/schema/attendance.prisma`.
+
+| Column | Type | Nullable | Default or update behavior | Key |
+|---|---|---|---|---|
+| `id` | `String` | No | `uuid(7)` | PK |
+| `attendanceDate` | `DateTime @db.Date` | No | — | — |
+| `requestedInTime` | `String` | Yes | — | — |
+| `requestedOutTime` | `String` | Yes | — | — |
+| `reason` | `String` | No | — | — |
+| `status` | `RequestStatus` | No | `PENDING` | — |
+| `actionById` | `String` | Yes | — | — |
+| `actionAt` | `DateTime` | Yes | — | — |
+| `actionRemarks` | `String` | Yes | — | — |
+| `createdAt` | `DateTime` | No | `now()` | — |
+| `updatedAt` | `DateTime` | No | `@updatedAt` | — |
+| `companyId` | `String` | No | — | FK |
+| `employeeId` | `String` | No | — | FK |
+
+- `companyId` references `companies.id`. On delete `CASCADE`. On update `CASCADE`.
+- `employeeId` references `employees.id`. On delete `CASCADE`. On update `CASCADE`.
+- Index on `companyId`, `status`.
+- Index on `employeeId`, `attendanceDate`.
+
+#### `attendance_deletions`
+
+Audit snapshot of a deleted daily attendance record. Prisma model `AttendanceDeletion` in `prisma/schema/attendance.prisma`.
+
+| Column | Type | Nullable | Default or update behavior | Key |
+|---|---|---|---|---|
+| `id` | `String` | No | `uuid(7)` | PK |
+| `attendanceDate` | `DateTime @db.Date` | No | — | — |
+| `reason` | `String` | No | — | — |
+| `snapshot` | `Json` | No | — | — |
+| `deletedById` | `String` | No | — | — |
+| `createdAt` | `DateTime` | No | `now()` | — |
+| `companyId` | `String` | No | — | FK |
+| `employeeId` | `String` | No | — | FK |
+
+- `companyId` references `companies.id`. On delete `CASCADE`. On update `CASCADE`.
+- `employeeId` references `employees.id`. On delete `CASCADE`. On update `CASCADE`.
+- Index on `companyId`, `attendanceDate`.
+
+#### `attendance_configurations`
+
+Company-level punch and reconciliation settings. Prisma model `AttendanceConfiguration` in `prisma/schema/attendance.prisma`.
+
+| Column | Type | Nullable | Default or update behavior | Key |
+|---|---|---|---|---|
+| `id` | `String` | No | `uuid(7)` | PK |
+| `reconciliationDaysBack` | `Int` | No | `7` | — |
+| `reconciliationMaxPerMonth` | `Int` | No | `3` | — |
+| `maxHoursCheckInToOut` | `Int` | No | `16` | — |
+| `isPhotoMandatory` | `Boolean` | No | `false` | — |
+| `updatedAt` | `DateTime` | No | `@updatedAt` | — |
+| `companyId` | `String` | No | — | Unique, FK |
+
+- `companyId` references `companies.id`. On delete `CASCADE`. On update `CASCADE`.
+
+### Leave and encashment
+
+#### `leave_types`
+
+Company leave code, default entitlement and eligibility flags. Prisma model `LeaveType` in `prisma/schema/leave.prisma`.
+
+| Column | Type | Nullable | Default or update behavior | Key |
+|---|---|---|---|---|
+| `id` | `String` | No | `uuid(7)` | PK |
+| `name` | `String` | No | — | — |
+| `code` | `String` | No | — | — |
+| `yearlyDays` | `Float` | No | `0` | — |
+| `isUnpaid` | `Boolean` | No | `false` | — |
+| `isHalfDayAllowed` | `Boolean` | No | `true` | — |
+| `isActive` | `Boolean` | No | `true` | — |
+| `isDeleted` | `Boolean` | No | `false` | — |
+| `deletedAt` | `DateTime` | Yes | — | — |
+| `createdAt` | `DateTime` | No | `now()` | — |
+| `updatedAt` | `DateTime` | No | `@updatedAt` | — |
+| `companyId` | `String` | No | — | FK |
+
+- `companyId` references `companies.id`. On delete `CASCADE`. On update `CASCADE`.
+- Unique constraint on `companyId`, `code`.
+- Index on `companyId`, `isDeleted`.
+
+#### `leave_applications`
+
+Dated leave request with status, day fraction and approval details. Prisma model `LeaveApplication` in `prisma/schema/leave.prisma`.
+
+| Column | Type | Nullable | Default or update behavior | Key |
+|---|---|---|---|---|
+| `id` | `String` | No | `uuid(7)` | PK |
+| `fromDate` | `DateTime @db.Date` | No | — | — |
+| `toDate` | `DateTime @db.Date` | No | — | — |
+| `dayType` | `LeaveDayType` | No | `FULL` | — |
+| `dayCount` | `Float` | No | — | — |
+| `reason` | `String` | No | — | — |
+| `status` | `RequestStatus` | No | `PENDING` | — |
+| `actionById` | `String` | Yes | — | — |
+| `actionAt` | `DateTime` | Yes | — | — |
+| `actionRemarks` | `String` | Yes | — | — |
+| `createdAt` | `DateTime` | No | `now()` | — |
+| `updatedAt` | `DateTime` | No | `@updatedAt` | — |
+| `companyId` | `String` | No | — | FK |
+| `employeeId` | `String` | No | — | FK |
+| `leaveTypeId` | `String` | No | — | FK |
+
+- `companyId` references `companies.id`. On delete `CASCADE`. On update `CASCADE`.
+- `employeeId` references `employees.id`. On delete `CASCADE`. On update `CASCADE`.
+- `leaveTypeId` references `leave_types.id`. On delete `RESTRICT`. On update `CASCADE`.
+- Index on `employeeId`, `fromDate`.
+- Index on `companyId`, `status`.
+- Index on `companyId`, `fromDate`, `toDate`.
+
+#### `leave_balances`
+
+Employee, type and year-specific entitlement override, carry-forward and adjustment. Prisma model `LeaveBalance` in `prisma/schema/leave.prisma`.
+
+| Column | Type | Nullable | Default or update behavior | Key |
+|---|---|---|---|---|
+| `id` | `String` | No | `uuid(7)` | PK |
+| `year` | `Int` | No | — | — |
+| `entitled` | `Float` | Yes | — | — |
+| `carried` | `Float` | No | `0` | — |
+| `adjusted` | `Float` | No | `0` | — |
+| `remarks` | `String` | Yes | — | — |
+| `createdAt` | `DateTime` | No | `now()` | — |
+| `updatedAt` | `DateTime` | No | `@updatedAt` | — |
+| `companyId` | `String` | No | — | FK |
+| `employeeId` | `String` | No | — | FK |
+| `leaveTypeId` | `String` | No | — | FK |
+
+- `companyId` references `companies.id`. On delete `CASCADE`. On update `CASCADE`.
+- `employeeId` references `employees.id`. On delete `CASCADE`. On update `CASCADE`.
+- `leaveTypeId` references `leave_types.id`. On delete `CASCADE`. On update `CASCADE`.
+- Unique constraint on `employeeId`, `leaveTypeId`, `year`.
+- Index on `companyId`, `year`.
+
+#### `leave_years`
+
+Company leave-year range and closure state. Prisma model `LeaveYear` in `prisma/schema/leavePolicy.prisma`.
+
+| Column | Type | Nullable | Default or update behavior | Key |
+|---|---|---|---|---|
+| `id` | `String` | No | `uuid(7)` | PK |
+| `name` | `String` | No | — | — |
+| `startDate` | `DateTime @db.Date` | No | — | — |
+| `endDate` | `DateTime @db.Date` | No | — | — |
+| `isClosed` | `Boolean` | No | `false` | — |
+| `closedById` | `String` | Yes | — | — |
+| `closedAt` | `DateTime` | Yes | — | — |
+| `createdAt` | `DateTime` | No | `now()` | — |
+| `updatedAt` | `DateTime` | No | `@updatedAt` | — |
+| `companyId` | `String` | No | — | FK |
+
+- `companyId` references `companies.id`. On delete `CASCADE`. On update `CASCADE`.
+- Unique constraint on `companyId`, `startDate`.
+- Index on `companyId`, `startDate`, `endDate`.
+
+#### `leave_groups`
+
+Entitlement group assigned to employees. Prisma model `LeaveGroup` in `prisma/schema/leavePolicy.prisma`.
+
+| Column | Type | Nullable | Default or update behavior | Key |
+|---|---|---|---|---|
+| `id` | `String` | No | `uuid(7)` | PK |
+| `name` | `String` | No | — | — |
+| `description` | `String` | Yes | — | — |
+| `isDeleted` | `Boolean` | No | `false` | — |
+| `deletedAt` | `DateTime` | Yes | — | — |
+| `createdAt` | `DateTime` | No | `now()` | — |
+| `updatedAt` | `DateTime` | No | `@updatedAt` | — |
+| `companyId` | `String` | No | — | FK |
+
+- `companyId` references `companies.id`. On delete `CASCADE`. On update `CASCADE`.
+- Index on `companyId`, `isDeleted`.
+
+#### `leave_group_types`
+
+Group-to-leave-type association with entitlement and application limits. Prisma model `LeaveGroupType` in `prisma/schema/leavePolicy.prisma`.
+
+| Column | Type | Nullable | Default or update behavior | Key |
+|---|---|---|---|---|
+| `id` | `String` | No | `uuid(7)` | PK |
+| `days` | `Float` | No | — | — |
+| `maxCarryForward` | `Float` | No | `0` | — |
+| `maxDaysPerApplication` | `Int` | Yes | — | — |
+| `leaveGroupId` | `String` | No | — | FK |
+| `leaveTypeId` | `String` | No | — | FK |
+
+- `leaveGroupId` references `leave_groups.id`. On delete `CASCADE`. On update `CASCADE`.
+- `leaveTypeId` references `leave_types.id`. On delete `CASCADE`. On update `CASCADE`.
+- Unique constraint on `leaveGroupId`, `leaveTypeId`.
+
+#### `leave_process_policies`
+
+Company rules for requesting leave and visit days. Prisma model `LeaveProcessPolicy` in `prisma/schema/leavePolicy.prisma`.
+
+| Column | Type | Nullable | Default or update behavior | Key |
+|---|---|---|---|---|
+| `id` | `String` | No | `uuid(7)` | PK |
+| `allowHalfDay` | `Boolean` | No | `true` | — |
+| `allowMultipleApplications` | `Boolean` | No | `false` | — |
+| `allowNegativeBalance` | `Boolean` | No | `false` | — |
+| `maxDaysPerApplication` | `Int` | No | `90` | — |
+| `maxBackdatedDays` | `Int` | Yes | — | — |
+| `minNoticeDays` | `Int` | No | `0` | — |
+| `autoApproveAdminApplications` | `Boolean` | No | `false` | — |
+| `allowMultipleVisitsSameDate` | `Boolean` | No | `false` | — |
+| `maxVisitDays` | `Int` | No | `31` | — |
+| `updatedById` | `String` | Yes | — | — |
+| `createdAt` | `DateTime` | No | `now()` | — |
+| `updatedAt` | `DateTime` | No | `@updatedAt` | — |
+| `companyId` | `String` | No | — | Unique, FK |
+
+- `companyId` references `companies.id`. On delete `CASCADE`. On update `CASCADE`.
+
+#### `leave_encashment_policies`
+
+Company policy for eligible types, limits and valuation basis. Prisma model `LeaveEncashmentPolicy` in `prisma/schema/leavePolicy.prisma`.
+
+| Column | Type | Nullable | Default or update behavior | Key |
+|---|---|---|---|---|
+| `id` | `String` | No | `uuid(7)` | PK |
+| `isEnabled` | `Boolean` | No | `false` | — |
+| `leaveTypeIds` | `String[]` | See SQL note | — | — |
+| `basis` | `EncashmentBasis` | No | `FIXED` | — |
+| `fixedAmountPerDay` | `Decimal @db.Decimal(12, 2)` | Yes | — | — |
+| `perDayDivisor` | `Int` | No | `30` | — |
+| `maxDaysPerYear` | `Float` | Yes | — | — |
+| `minBalanceToKeep` | `Float` | No | `0` | — |
+| `updatedById` | `String` | Yes | — | — |
+| `createdAt` | `DateTime` | No | `now()` | — |
+| `updatedAt` | `DateTime` | No | `@updatedAt` | — |
+| `companyId` | `String` | No | — | Unique, FK |
+
+SQL note. The migration declares `leaveTypeIds` as `TEXT[]` without a `NOT NULL` constraint. The Prisma field is a list.
+
+- `companyId` references `companies.id`. On delete `CASCADE`. On update `CASCADE`.
+
+#### `leave_encashments`
+
+Employee leave-to-cash entry by leave type and year. Prisma model `LeaveEncashment` in `prisma/schema/leavePolicy.prisma`.
+
+| Column | Type | Nullable | Default or update behavior | Key |
+|---|---|---|---|---|
+| `id` | `String` | No | `uuid(7)` | PK |
+| `year` | `Int` | No | — | — |
+| `days` | `Float` | No | — | — |
+| `amount` | `Decimal @db.Decimal(12, 2)` | Yes | — | — |
+| `salaryMonth` | `String` | Yes | — | — |
+| `remarks` | `String` | Yes | — | — |
+| `createdById` | `String` | No | — | — |
+| `createdAt` | `DateTime` | No | `now()` | — |
+| `companyId` | `String` | No | — | FK |
+| `employeeId` | `String` | No | — | FK |
+| `leaveTypeId` | `String` | No | — | FK |
+
+- `companyId` references `companies.id`. On delete `CASCADE`. On update `CASCADE`.
+- `employeeId` references `employees.id`. On delete `CASCADE`. On update `CASCADE`.
+- `leaveTypeId` references `leave_types.id`. On delete `RESTRICT`. On update `CASCADE`.
+- Index on `companyId`, `year`.
+- Index on `employeeId`, `leaveTypeId`, `year`.
+
+### Tracking and visits
+
+#### `location_pings`
+
+Time-stamped employee GPS points. Prisma model `LocationPing` in `prisma/schema/tracking.prisma`.
+
+| Column | Type | Nullable | Default or update behavior | Key |
+|---|---|---|---|---|
+| `id` | `String` | No | `uuid(7)` | PK |
+| `latitude` | `Float` | No | — | — |
+| `longitude` | `Float` | No | — | — |
+| `accuracy` | `Float` | Yes | — | — |
+| `speed` | `Float` | Yes | — | — |
+| `heading` | `Float` | Yes | — | — |
+| `recordedAt` | `DateTime` | No | — | — |
+| `createdAt` | `DateTime` | No | `now()` | — |
+| `companyId` | `String` | No | — | FK |
+| `employeeId` | `String` | No | — | FK |
+
+- `companyId` references `companies.id`. On delete `CASCADE`. On update `CASCADE`.
+- `employeeId` references `employees.id`. On delete `CASCADE`. On update `CASCADE`.
+- Index on `employeeId`, `recordedAt`.
+- Index on `companyId`, `recordedAt`.
+
+#### `place_cache`
+
+Shared reverse-geocoding cache keyed by rounded coordinates. Prisma model `PlaceCache` in `prisma/schema/tracking.prisma`.
+
+| Column | Type | Nullable | Default or update behavior | Key |
+|---|---|---|---|---|
+| `key` | `String` | No | — | PK |
+| `name` | `String` | No | — | — |
+| `address` | `String` | Yes | — | — |
+| `createdAt` | `DateTime` | No | `now()` | — |
+
+#### `field_visits`
+
+Actual field visit with start and end coordinates. Prisma model `FieldVisit` in `prisma/schema/visit.prisma`.
+
+| Column | Type | Nullable | Default or update behavior | Key |
+|---|---|---|---|---|
+| `id` | `String` | No | `uuid(7)` | PK |
+| `visitDate` | `DateTime @db.Date` | No | — | — |
+| `status` | `VisitStatus` | No | `ONGOING` | — |
+| `clientName` | `String` | No | — | — |
+| `purpose` | `String` | Yes | — | — |
+| `notes` | `String` | Yes | — | — |
+| `startedAt` | `DateTime` | No | — | — |
+| `startLatitude` | `Float` | No | — | — |
+| `startLongitude` | `Float` | No | — | — |
+| `startAddress` | `String` | Yes | — | — |
+| `startDistanceMeters` | `Float` | Yes | — | — |
+| `endedAt` | `DateTime` | Yes | — | — |
+| `endLatitude` | `Float` | Yes | — | — |
+| `endLongitude` | `Float` | Yes | — | — |
+| `endAddress` | `String` | Yes | — | — |
+| `endedByCheckout` | `Boolean` | No | `false` | — |
+| `createdAt` | `DateTime` | No | `now()` | — |
+| `updatedAt` | `DateTime` | No | `@updatedAt` | — |
+| `companyId` | `String` | No | — | FK |
+| `employeeId` | `String` | No | — | FK |
+
+- `companyId` references `companies.id`. On delete `CASCADE`. On update `CASCADE`.
+- `employeeId` references `employees.id`. On delete `CASCADE`. On update `CASCADE`.
+- Index on `employeeId`, `startedAt`.
+- Index on `companyId`, `visitDate`.
+- Index on `employeeId`, `status`.
+
+#### `visit_applications`
+
+Request for planned whole-day field work, with a company-specific serial number. Prisma model `VisitApplication` in `prisma/schema/visit.prisma`.
+
+| Column | Type | Nullable | Default or update behavior | Key |
+|---|---|---|---|---|
+| `id` | `String` | No | `uuid(7)` | PK |
+| `serialNo` | `Int` | No | — | — |
+| `fromDate` | `DateTime @db.Date` | No | — | — |
+| `toDate` | `DateTime @db.Date` | No | — | — |
+| `dayCount` | `Int` | No | — | — |
+| `clientName` | `String` | No | — | — |
+| `purpose` | `String` | No | — | — |
+| `status` | `RequestStatus` | No | `PENDING` | — |
+| `actionById` | `String` | Yes | — | — |
+| `actionAt` | `DateTime` | Yes | — | — |
+| `actionRemarks` | `String` | Yes | — | — |
+| `createdAt` | `DateTime` | No | `now()` | — |
+| `updatedAt` | `DateTime` | No | `@updatedAt` | — |
+| `companyId` | `String` | No | — | FK |
+| `employeeId` | `String` | No | — | FK |
+
+- `companyId` references `companies.id`. On delete `CASCADE`. On update `CASCADE`.
+- `employeeId` references `employees.id`. On delete `CASCADE`. On update `CASCADE`.
+- Unique constraint on `companyId`, `serialNo`.
+- Index on `employeeId`, `fromDate`.
+- Index on `companyId`, `status`.
+
+## Enumerated values
+
+| Prisma enum | Values |
+|---|---|
+| `AttendanceApprovalStatus` | `PENDING`, `APPROVED`, `REJECTED`, `DISCARDED` |
+| `AttendanceFlag` | `P`, `D`, `E`, `A`, `L`, `LFH`, `LSH`, `HL`, `V`, `H`, `W` |
+| `BloodGroup` | `A_POSITIVE`, `A_NEGATIVE`, `B_POSITIVE`, `B_NEGATIVE`, `AB_POSITIVE`, `AB_NEGATIVE`, `O_POSITIVE`, `O_NEGATIVE` |
+| `DayType` | `WORKING`, `WEEKEND` |
+| `EncashmentBasis` | `FIXED`, `GROSS`, `BASIC` |
+| `Gender` | `MALE`, `FEMALE`, `OTHER` |
+| `JobStatus` | `ACTIVE`, `CONFIRMED`, `NON_CONFIRM`, `RELEASED`, `RETIREMENT`, `TERMINATION`, `DISMISSED`, `EXPIRED`, `NOT_IN_SERVICE` |
+| `LeaveDayType` | `FULL`, `FIRST_HALF`, `SECOND_HALF` |
+| `MaritalStatus` | `SINGLE`, `MARRIED`, `DIVORCED`, `WIDOWED` |
+| `PunchSource` | `APP`, `DEVICE`, `UPLOAD`, `MANUAL` |
+| `PunchType` | `IN`, `OUT` |
+| `RequestStatus` | `PENDING`, `APPROVED`, `REJECTED`, `CANCELLED` |
+| `Role` | `SUPER_ADMIN`, `ADMIN`, `HR_MANAGER`, `EMPLOYEE` |
+| `UserStatus` | `ACTIVE`, `BLOCKED`, `DELETED` |
+| `VisitStatus` | `ONGOING`, `COMPLETED` |

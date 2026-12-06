@@ -6,6 +6,7 @@ import AppError from "../../errorHelpers/AppError";
 import { IRequestUser } from "../../interfaces/requestUser.interface";
 import { auth } from "../../lib/auth";
 import { prisma } from "../../lib/prisma";
+import { effectiveGrants } from "../../utils/permissions";
 import { dateTimeUtils } from "../../utils/dateTime";
 import { jwtUtils } from "../../utils/jwt";
 import { tokenUtils } from "../../utils/token";
@@ -112,7 +113,10 @@ const getMe = async (user: IRequestUser) => {
     // the clock the app shows: the employee's branch zone, else the company's
     const officeTimeZone = dateTimeUtils.resolveTimeZone(isUserExists.employee?.branch?.timeZone, isUserExists.company?.timeZone);
 
-    return { ...isUserExists, officeTimeZone };
+    const { permissionGrants: _grants, accessVersion: _version, ...profile } = isUserExists;
+    void _grants;
+    void _version;
+    return { ...profile, officeTimeZone, permissions: effectiveGrants(user), isSupervisor: user.isSupervisor ?? false };
 }
 
 const getNewToken = async (refreshToken: string | undefined, sessionToken: string | undefined) => {

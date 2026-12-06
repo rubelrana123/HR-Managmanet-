@@ -1,0 +1,126 @@
+// ───────────── Leave policies (LV-4, LV-5, LV-6, LV-7) ─────────────
+
+// LV-5: a leave year, e.g. Jan–Dec 2026 or Jul 2026–Jun 2027.
+// Balances are keyed by the year the leave year starts in (LeaveBalance.year).
+// With no leave year configured, the calendar year is used.
+model LeaveYear {
+  id         String    @id @default(uuid(7))
+  name       String
+  startDate  DateTime  @db.Date
+  endDate    DateTime  @db.Date
+  isClosed   Boolean   @default(false)
+  closedById String? // user who closed the year
+  closedAt   DateTime?
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+
+  companyId String
+  company   Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@unique([companyId, startDate])
+  @@index([companyId, startDate, endDate])
+  @@map("leave_years")
+}
+
+// LV-4: leave group — the leave types (and days per year) an employee is entitled to.
+model LeaveGroup {
+  id          String    @id @default(uuid(7))
+  name        String
+  description String?
+  isDeleted   Boolean   @default(false)
+  deletedAt   DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  companyId String
+  company   Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  types     LeaveGroupType[]
+  employees Employee[]
+
+  @@index([companyId, isDeleted])
+  @@map("leave_groups")
+}
+
+model LeaveGroupType {
+  id                    String @id @default(uuid(7))
+  days                  Float // entitlement per leave year
+  maxCarryForward       Float  @default(0) // unused days moved to the next year when the year is closed
+  maxDaysPerApplication Int? // longest single application for this type (null = process policy limit)
+
+  leaveGroupId String
+  leaveGroup   LeaveGroup @relation(fields: [leaveGroupId], references: [id], onDelete: Cascade)
+
+  leaveTypeId String
+  leaveType   LeaveType @relation(fields: [leaveTypeId], references: [id], onDelete: Cascade)
+
+  @@unique([leaveGroupId, leaveTypeId])
+  @@map("leave_group_types")
+}
+
+// LV-6: company-wide leave / visit rules. Defaults match the behaviour before this table existed.
+model LeaveProcessPolicy {
+  id                           String   @id @default(uuid(7))
+  allowHalfDay                 Boolean  @default(true) // AND-ed with LeaveType.isHalfDayAllowed
+  allowMultipleApplications    Boolean  @default(false) // overlapping applications allowed
+  allowNegativeBalance         Boolean  @default(false)
+  maxDaysPerApplication        Int      @default(90)
+  maxBackdatedDays             Int? // how far in the past an application may start (null = no limit)
+  minNoticeDays                Int      @default(0) // employees must apply this many days ahead
+  autoApproveAdminApplications Boolean  @default(false) // HR / admin applying on behalf → approved at once
+  allowMultipleVisitsSameDate  Boolean  @default(false)
+  maxVisitDays                 Int      @default(31)
+  updatedById                  String?
+  createdAt                    DateTime @default(now())
+  updatedAt                    DateTime @updatedAt
+
+  companyId String  @unique
+  company   Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@map("leave_process_policies")
+}
+
+// LV-7: how unused leave is turned into money.
+model LeaveEncashmentPolicy {
+  id                String          @id @default(uuid(7))
+  isEnabled         Boolean         @default(false)
+  leaveTypeIds      String[] // eligible leave types
+  basis             EncashmentBasis @default(FIXED)
+  fixedAmountPerDay Decimal?        @db.Decimal(12, 2) // basis FIXED
+  perDayDivisor     Int             @default(30) // basis GROSS / BASIC: monthly salary ÷ divisor = one day
+  maxDaysPerYear    Float? // per employee per leave type (null = no limit)
+  minBalanceToKeep  Float           @default(0) // days that must stay after encashing
+  updatedById       String?
+  createdAt         DateTime        @default(now())
+  updatedAt         DateTime        @updatedAt
+
+  companyId String  @unique
+  company   Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@map("leave_encashment_policies")
+}
+
+// LV-7: encashed days; deducted from the leave balance of that leave year.
+model LeaveEncashment {
+  id          String   @id @default(uuid(7))
+  year        Int // leave-year key, like LeaveBalance.year
+  days        Float
+  amount      Decimal? @db.Decimal(12, 2) // filled for FIXED basis; GROSS / BASIC once payroll exists
+  salaryMonth String? // "YYYY-MM" the payment belongs to
+  remarks     String?
+  createdById String
+  createdAt   DateTime @default(now())
+
+  companyId String
+  company   Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  employeeId String
+  employee   Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+
+  leaveTypeId String
+  leaveType   LeaveType @relation(fields: [leaveTypeId], references: [id], onDelete: Restrict)
+
+  @@index([companyId, year])
+  @@index([employeeId, leaveTypeId, year])
+  @@map("leave_encashments")
+}

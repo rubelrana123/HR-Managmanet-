@@ -7,7 +7,7 @@ import { changePasswordZodSchema, loginZodSchema } from "./auth.validation";
 
 const router = Router()
 
-const allRoles = [Role.SUPER_ADMIN, Role.ADMIN, Role.HR_MANAGER, Role.EMPLOYEE];
+const allRoles = [Role.SUPER_ADMIN, Role.ADMIN, Role.EMPLOYEE];
 
 // No public register route — accounts are created by Admin / HR via /users
 router.post("/login", validateRequest(loginZodSchema), AuthController.loginUser)

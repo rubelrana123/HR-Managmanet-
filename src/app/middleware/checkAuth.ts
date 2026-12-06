@@ -6,6 +6,7 @@ import { envVars } from "../config/env";
 import AppError from "../errorHelpers/AppError";
 import { prisma } from "../lib/prisma";
 import { CookieUtils } from "../utils/cookie";
+import { permissionScope, readGrants, type Permission } from "../utils/permissions";
 import { jwtUtils } from "../utils/jwt";
 
 export const checkAuth = (...authRoles: Role[]) => async (req: Request, res: Response, next: NextFunction) => {
@@ -79,15 +80,18 @@ export const checkAuth = (...authRoles: Role[]) => async (req: Request, res: Res
             throw new AppError(status.UNAUTHORIZED, 'Unauthorized access! Token does not match the session.');
         }
 
-        if (authRoles.length > 0 && !authRoles.includes(verifiedToken.data!.role as Role)) {
-            throw new AppError(status.FORBIDDEN, 'Forbidden access! You do not have permission to access this resource.');
-        }
-
+        const isSupervisor = user.role === Role.EMPLOYEE && !!user.companyId && !!await prisma.employee.findFirst({
+            where: { userId: user.id, companyId: user.companyId, isDeleted: false,
+                subordinates: { some: { companyId: user.companyId, isDeleted: false } } },
+            select: { id: true },
+        });
         req.user = {
             userId: user.id,
             role: user.role,
             email: user.email,
             companyId: user.companyId,
+            grants: readGrants(user.permissionGrants),
+            isSupervisor,
         }
 
         next()
@@ -95,3 +99,15 @@ export const checkAuth = (...authRoles: Role[]) => async (req: Request, res: Res
         next(error);
     }
 };
+
+export const checkPermission = (permission: Permission, lookupPermissions: Permission[] = []) => [
+    checkAuth(),
+    (req: Request, _res: Response, next: NextFunction) => {
+        const scopes = [permission, ...(req.query.view === "lookup" ? lookupPermissions : [])]
+            .map(key => permissionScope(req.user, key));
+        const scope = scopes.includes("COMPANY") ? "COMPANY" : scopes.find(value => value !== undefined);
+        if (!scope) return next(new AppError(status.FORBIDDEN, "Permission required"));
+        req.user.managementScope = scope;
+        next();
+    },
+];

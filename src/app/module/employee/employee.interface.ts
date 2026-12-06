@@ -15,22 +15,23 @@ export interface IEmployeeFilters {
 export interface IUpdateEmployeePayload {
     employee?: {
         firstName?: string;
-        middleName?: string;
-        lastName?: string;
-        mobileNumber?: string;
-        profilePhoto?: string;
+        middleName?: string | null;
+        lastName?: string | null;
+        mobileNumber?: string | null;
+        contactEmail?: string | null;
+        profilePhoto?: string | null;
         gender?: Gender;
-        dateOfBirth?: Date;
+        dateOfBirth?: Date | null;
         joinDate?: Date;
-        nidOrSsn?: string;
-        nationality?: string;
-        maritalStatus?: MaritalStatus;
-        bloodGroup?: BloodGroup;
-        religion?: string;
+        nidOrSsn?: string | null;
+        nationality?: string | null;
+        maritalStatus?: MaritalStatus | null;
+        bloodGroup?: BloodGroup | null;
+        religion?: string | null;
         jobStatus?: JobStatus;
         isForeigner?: boolean;
         hideInDirectory?: boolean;
-        separationDate?: Date;
+        separationDate?: Date | null;
         branchId?: string | null;
         departmentId?: string | null;
         designationId?: string | null;

@@ -16,6 +16,11 @@ import { EmployeeRoutes } from "../module/employee/employee.route";
 import { TrackingRoutes } from "../module/tracking/tracking.route";
 import { VisitRoutes } from "../module/visit/visit.route";
 import { VisitApplicationRoutes } from "../module/visitApplication/visitApplication.route";
+import { ReportRoutes } from "../module/report/report.route";
+import { LeaveYearRoutes } from "../module/leaveYear/leaveYear.route";
+import { LeaveGroupRoutes } from "../module/leaveGroup/leaveGroup.route";
+import { LeaveEncashmentPolicyRoutes, LeaveProcessPolicyRoutes } from "../module/leavePolicy/leavePolicy.route";
+import { LeaveEncashmentRoutes } from "../module/leaveEncashment/leaveEncashment.route";
 import { UserRoutes } from "../module/user/user.route";
 
 const router = Router();
@@ -49,5 +54,13 @@ router.use("/hotspots", HotspotRoutes);
 router.use("/leave-types", LeaveTypeRoutes);
 router.use("/leaves", LeaveRoutes);
 router.use("/visit-applications", VisitApplicationRoutes);
+router.use("/leave-years", LeaveYearRoutes);
+router.use("/leave-groups", LeaveGroupRoutes);
+router.use("/leave-process-policy", LeaveProcessPolicyRoutes);
+router.use("/leave-encashment-policy", LeaveEncashmentPolicyRoutes);
+router.use("/leave-encashments", LeaveEncashmentRoutes);
+
+// reports (read-only, unpaginated, bounded ranges)
+router.use("/reports", ReportRoutes);
 
 export const IndexRoutes = router;

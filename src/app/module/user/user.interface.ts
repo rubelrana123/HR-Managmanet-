@@ -19,24 +19,25 @@ export interface IResetPasswordPayload {
 
 export interface ICreateEmployeePayload {
     password: string;
-    role?: "EMPLOYEE" | "HR_MANAGER";
+    role?: "EMPLOYEE";
     // only used when a SUPER_ADMIN creates the employee
     companyId?: string;
     employee: {
         employeeCode: string;
         firstName: string;
         middleName?: string;
-        lastName?: string;
+        lastName: string;
         email: string;
-        mobileNumber?: string;
+        contactEmail?: string;
+        mobileNumber: string;
         profilePhoto?: string;
         gender: Gender;
-        dateOfBirth?: Date;
+        dateOfBirth: Date;
         joinDate: Date;
         nidOrSsn?: string;
         nationality?: string;
         maritalStatus?: MaritalStatus;
-        bloodGroup?: BloodGroup;
+        bloodGroup: BloodGroup;
         religion?: string;
         jobStatus?: JobStatus;
         isForeigner?: boolean;

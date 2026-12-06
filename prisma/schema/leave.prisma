@@ -3,7 +3,7 @@ model LeaveType {
   id               String    @id @default(uuid(7))
   name             String
   code             String // short code shown in reports, e.g. "CL"
-  yearlyDays       Float     @default(0) // default entitlement per calendar year (override per employee in LeaveBalance)
+  yearlyDays       Float     @default(0) // default entitlement per leave year (a leave group or LeaveBalance.entitled overrides it)
   isUnpaid         Boolean   @default(false) // unpaid: no balance limit
   isHalfDayAllowed Boolean   @default(true)
   isActive         Boolean   @default(true)
@@ -17,14 +17,17 @@ model LeaveType {
 
   balances     LeaveBalance[]
   applications LeaveApplication[]
+  groupTypes   LeaveGroupType[]
+  encashments  LeaveEncashment[]
 
   @@unique([companyId, code])
   @@index([companyId, isDeleted])
   @@map("leave_types")
 }
 
-// Spec 5.4: per employee / type / calendar year. "taken" and "pending" are always derived from applications.
-// remaining = (entitled ?? leaveType.yearlyDays) + carried + adjusted - taken - pending
+// Spec 5.4: per employee / type / leave year (year = the year the leave year starts in).
+// "taken", "pending" and "encashed" are always derived from applications / encashments.
+// remaining = (entitled ?? group days ?? leaveType.yearlyDays) + carried + adjusted - taken - pending - encashed
 model LeaveBalance {
   id        String   @id @default(uuid(7))
   year      Int

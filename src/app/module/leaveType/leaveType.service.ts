@@ -3,7 +3,7 @@ import { RequestStatus } from "../../../generated/prisma/enums";
 import AppError from "../../errorHelpers/AppError";
 import { IRequestUser } from "../../interfaces/requestUser.interface";
 import { prisma } from "../../lib/prisma";
-import { employeeAccess } from "../../utils/employeeAccess";
+import { permissionScope } from "../../utils/permissions";
 import { tenantUtils } from "../../utils/tenant";
 import { ICreateLeaveTypePayload, ILeaveTypeQuery, IUpdateLeaveTypePayload } from "./leaveType.interface";
 
@@ -16,7 +16,7 @@ const createLeaveType = async (payload: ICreateLeaveTypePayload, user: IRequestU
 
 // employees only see active types (the apply screen); managers may ask for inactive ones too
 const getAllLeaveTypes = async (user: IRequestUser, query: ILeaveTypeQuery) => {
-    const showInactive = employeeAccess.isManager(user) && query.includeInactive;
+    const showInactive = permissionScope(user, "leave.settings.inactive") && query.includeInactive;
 
     return prisma.leaveType.findMany({
         where: {

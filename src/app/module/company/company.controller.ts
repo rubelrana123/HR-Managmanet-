@@ -69,10 +69,22 @@ const deleteCompany = catchAsync(
     }
 )
 
+// raw image bytes (not the JSON envelope), for <img> and PDF letterheads
+const getCompanyLogo = catchAsync(
+    async (req: Request, res: Response) => {
+        const { contentType, bytes } = await CompanyService.getCompanyLogo(req.params.id as string, req.user);
+
+        res.setHeader("Content-Type", contentType);
+        res.setHeader("Cache-Control", "private, max-age=3600");
+        res.status(status.OK).send(bytes);
+    }
+)
+
 export const CompanyController = {
     createCompany,
     getAllCompanies,
     getCompanyById,
     updateCompany,
     deleteCompany,
+    getCompanyLogo,
 }

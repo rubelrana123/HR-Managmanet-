@@ -4,11 +4,10 @@ import { Role } from "../../generated/prisma/enums";
 import AppError from "../errorHelpers/AppError";
 import { IRequestUser } from "../interfaces/requestUser.interface";
 import { prisma } from "../lib/prisma";
+import { permissionScope, type Permission } from "./permissions";
 import { tenantUtils } from "./tenant";
 
-const MANAGER_ROLES: Role[] = [Role.SUPER_ADMIN, Role.ADMIN, Role.HR_MANAGER];
-
-const isManager = (user: IRequestUser) => MANAGER_ROLES.includes(user.role);
+const isManager = (user: IRequestUser) => user.role !== Role.EMPLOYEE || user.managementScope === "COMPANY";
 
 /** Employee profile of the logged-in user (punch, my-attendance, apply requests). */
 const getEmployeeOfUser = async (user: IRequestUser) => {
@@ -28,12 +27,12 @@ const getEmployeeOfUser = async (user: IRequestUser) => {
  * Who an application (leave, visit) is for: the user themself, or — when a manager passes
  * `employeeId` — that employee of the manager's company (HR applying on an employee's behalf).
  */
-const getApplicant = async (user: IRequestUser, employeeId?: string) => {
+const getApplicant = async (user: IRequestUser, employeeId: string | undefined, permission: Permission) => {
     if (!employeeId) {
         return getEmployeeOfUser(user);
     }
 
-    if (!isManager(user)) {
+    if (permissionScope(user, permission) !== "COMPANY") {
         throw new AppError(status.FORBIDDEN, "Only HR or admins can apply on behalf of another employee");
     }
 
@@ -58,7 +57,7 @@ const employeeScope = (user: IRequestUser, companyId?: string): Prisma.EmployeeW
         return tenantUtils.companyScope(user, companyId);
     }
 
-    return { supervisor: { userId: user.userId } };
+    return { ...tenantUtils.companyScope(user, companyId), supervisor: { userId: user.userId, isDeleted: false } };
 }
 
 /** Throws unless the user is a manager of that company or the employee's direct supervisor. */
@@ -74,13 +73,16 @@ const assertCanManageEmployee = async (user: IRequestUser, employee: { id: strin
         return;
     }
 
+    if (user.managementScope !== "DIRECT_REPORTS" || employee.companyId !== user.companyId) {
+        throw new AppError(status.FORBIDDEN, "Permission required for this employee");
+    }
     const me = await prisma.employee.findFirst({
         where: { userId: user.userId, isDeleted: false },
         select: { id: true },
     })
 
     if (!me || employee.supervisorId !== me.id) {
-        throw new AppError(status.FORBIDDEN, "Only HR, admins or the direct supervisor can do this");
+        throw new AppError(status.FORBIDDEN, "Only the assigned supervisor can act on this employee");
     }
 }
 

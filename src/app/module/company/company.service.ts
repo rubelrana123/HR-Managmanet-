@@ -83,6 +83,45 @@ const updateCompany = async (id: string, payload: IUpdateCompanyPayload, user: I
     })
 }
 
+const LOGO_MAX_BYTES = 2 * 1024 * 1024;
+const LOGO_TIMEOUT_MS = 5000;
+
+/**
+ * The company logo as PNG / JPEG bytes, fetched server-side from `logoUrl`.
+ * Lets the web app embed it in PDF letterheads without CORS problems, and asks image CDNs
+ * (e.g. Next.js /_next/image) for PNG/JPEG instead of WebP, which PDF libraries can't embed.
+ */
+const getCompanyLogo = async (id: string, user: IRequestUser) => {
+    const company = await getCompanyById(id, user);
+
+    if (!company.logoUrl) {
+        throw new AppError(status.NOT_FOUND, "This company has no logo");
+    }
+
+    let res: Response;
+    try {
+        res = await fetch(company.logoUrl, {
+            headers: { Accept: "image/png,image/jpeg;q=0.9", "User-Agent": "RootTopHR/1.0 (logo fetch)" },
+            redirect: "follow",
+            signal: AbortSignal.timeout(LOGO_TIMEOUT_MS),
+        });
+    } catch {
+        throw new AppError(status.BAD_GATEWAY, "Couldn't download the logo");
+    }
+
+    const contentType = (res.headers.get("content-type") ?? "").split(";")[0]!.trim().toLowerCase();
+    if (!res.ok || !["image/png", "image/jpeg", "image/jpg"].includes(contentType)) {
+        throw new AppError(status.BAD_GATEWAY, "The logo must be a PNG or JPEG image");
+    }
+
+    const bytes = Buffer.from(await res.arrayBuffer());
+    if (bytes.length > LOGO_MAX_BYTES) {
+        throw new AppError(status.BAD_GATEWAY, "The logo is larger than 2 MB");
+    }
+
+    return { contentType: contentType === "image/jpg" ? "image/jpeg" : contentType, bytes };
+}
+
 // soft delete company; block all its users and end their sessions
 const deleteCompany = async (id: string, user: IRequestUser) => {
     await getCompanyById(id, user);
@@ -112,4 +151,5 @@ export const CompanyService = {
     getCompanyById,
     updateCompany,
     deleteCompany,
+    getCompanyLogo,
 }

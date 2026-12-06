@@ -5,7 +5,7 @@ It is updated every time a feature is added or changed. The newest changes are l
 
 - **Stack:** Express 5, Prisma 7 (PostgreSQL), better-auth, Zod 4
 - **Base URL (local):** `http://localhost:5000/api/v1`
-- **Health check:** `GET http://localhost:5000/` → `{ "success": true, "message": "API is working" }`
+- **Health check:** `GET http://localhost:5000/` returns HTTP `201` with `{ "success": true, "message": "API is working" }`.
 
 ---
 
@@ -32,8 +32,10 @@ It is updated every time a feature is added or changed. The newest changes are l
 19. [Employee tracking](#16-employee-tracking)
 20. [Field visits](#17-field-visits)
 21. [Visit applications](#18-visit-applications)
-20. [Demo: full walkthrough](#demo-full-walkthrough)
-21. [Not built yet](#not-built-yet)
+22. [Reports](#19-reports)
+23. [Leave policies](#20-leave-policies)
+24. [Demo: full walkthrough](#demo-full-walkthrough)
+25. [Not built yet](#not-built-yet)
 
 ---
 
@@ -41,7 +43,9 @@ It is updated every time a feature is added or changed. The newest changes are l
 
 | Date | What changed |
 |---|---|
-| 2026-11-29 | **Apply on behalf:** `POST /leaves`, `GET /leaves/my/preview` and `POST /visit-applications` accept an optional `employeeId`. ADMIN / HR_MANAGER use it to apply for an employee of their company (anyone else gets `403`); without it you apply for yourself, as before. All the usual checks (in service, balance, overlap, working days) run against that employee. The web dashboard uses this. |
+| 2026-11-30 | **Leave policies** (spec LV-4–LV-7): leave years with close + carry-forward, leave groups, leave process policy, leave encashment policy and encashments — see [section 20](#20-leave-policies). Balance `year` is now the **leave-year key** (the year a leave year ends in; = calendar year when none is configured). Leave / visit rules (half day, overlap, longest application, back-dating, notice, negative balance, auto-approve HR entries, longest visit, same-day visits) now come from the process policy; defaults equal the previous fixed rules. Balances gain `encashed`; `leaveType.isHalfDayAllowed` in balances is AND-ed with the policy. Migration `20261130120000_leave_policies` (adds tables + `employees.leaveGroupId`). **Company:** `GET /companies/:id/logo` (logo bytes for PDF letterheads); `PATCH /companies/:id` accepts `null` to clear `logoUrl`, `faviconUrl`, `address`, `contactEmail`, `contactNumber`, `footerContactInfo`. **Attendance policy:** `excludeFromAttendanceReport` now hides that policy's days from the attendance reports. |
+| 2026-11-30 | **Reports** (spec ATT-14, LV-8): read-only, unpaginated `/reports/*` endpoints for the web dashboard. See [section 19](#19-reports). No migration. |
+| 2026-11-29 | **Apply on behalf:** `POST /leaves`, `GET /leaves/my/preview` and `POST /visit-applications` accept an optional `employeeId`. Company Admins and Employees with the relevant apply-on-behalf permission use it to apply for an employee of their company (anyone else gets `403`); without it you apply for yourself, as before. All the usual checks (in service, balance, overlap, working days) run against that employee. The web dashboard uses this. |
 | 2026-11-28 | **Punch rule:** inside an office zone → `APPROVED` automatically; outside every zone (or no zone) → always `PENDING` for approval. Out-of-range punches are no longer refused, and branch remote-attendance settings no longer auto-approve them. |
 | 2026-11-28 | `PATCH /leaves/my/:id`: employees edit their own pending leave application; `GET /leaves/my/preview` accepts `excludeId`. |
 | 2026-11-26 | **Visit applications** (reference LV-2): `/visit-applications` (apply, my, cancel, approver queue, approve / reject). Approved days get attendance flag **V** (spec 5.1 rule 3); approving recomputes past days. `GET /attendance/my/today` returns `visitApplication`. Migration `*_visit_applications`. See [section 18](#18-visit-applications). |
@@ -83,16 +87,16 @@ If `SUPER_ADMIN_EMAIL` and `SUPER_ADMIN_PASSWORD` are set in `.env`, the platfor
 |---|---|---|
 | `SUPER_ADMIN` | Platform owner | Manages companies and company admins. Has **no company**, so passes `companyId` when acting inside one. |
 | `ADMIN` | Company admin | Full control inside their own company. |
-| `HR_MANAGER` | HR staff | Manages employees, org setup and attendance inside their company. |
 | `EMPLOYEE` | Staff (mobile app) | Punches in and out, views own attendance, requests reconciliation. |
 
 **Supervisor** is not a role. An employee becomes a supervisor when other employees have `supervisorId` set to them. Supervisors (role `EMPLOYEE`) can see and approve attendance for their **direct subordinates only**.
 
 ### Multi-tenancy (`companyId`)
 
-- Every record belongs to a company.
-- `ADMIN`, `HR_MANAGER` and `EMPLOYEE` are locked to their own company. If they send a `companyId`, it is ignored.
-- `SUPER_ADMIN` must send `companyId` when creating something (in the body), and can filter lists by company with `?companyId=` in the query.
+- Company-owned records are scoped to a tenant. Platform accounts such as `SUPER_ADMIN` can exist without a company.
+- Company-wide operations for `ADMIN` and `EMPLOYEE` use their assigned company. Where an endpoint accepts `companyId` as a scope filter, their assigned company takes precedence.
+- `SUPER_ADMIN` supplies `companyId` in the body when the endpoint needs a target company. Operations using an existing company, employee or record ID can derive the company from that record. Lists that support company filtering take `?companyId=`.
+- In this guide, **managers** means `SUPER_ADMIN` and `ADMIN`, plus Employees holding the specified permission.
 
 ### Authentication
 
@@ -138,7 +142,7 @@ Common status codes: `400` bad input, `401` not logged in or session expired, `4
 | Weekday | `0`–`6`, where `0` = Sunday | Friday = `5`, Saturday = `6` |
 | IDs | UUID | `3f1c...` |
 | Pagination | `?page=1&limit=10` (max 100) | |
-| Time zone | Per branch, default `Asia/Dhaka` | |
+| Time zone | IANA name. Employee operations use the branch zone, then the company zone, then `Asia/Dhaka`. | `Asia/Dhaka` |
 
 ---
 
@@ -193,6 +197,19 @@ x-session-token: <token>
 
 ---
 
+### User access management
+
+The account roles are Super Admin, Admin and Employee. Company Admins manage Employee access in their company. Super Admin manages company Admins and can manage Employees across companies.
+
+- `GET /users/access/catalog` returns permission keys and whether direct-report scope is supported.
+- `GET /users/access?companyId=&search=&page=` returns accounts and pagination. Super Admin supplies a company ID.
+- `GET /users/access/:id` returns the account, explicit grants and `accessVersion`.
+- `PUT /users/access/:id/grants` replaces Employee grants with `{ version, grants }`. Each grant has a `permission` and a `scope` of `COMPANY` or `DIRECT_REPORTS`.
+- `PATCH /users/access/:id/status` accepts `{ version, status }`. Use `BLOCKED` to suspend and revoke sessions, or `ACTIVE` to reactivate.
+- `PATCH /users/access/:id` accepts `{ version, grants?, status? }` and saves both changes atomically.
+
+A stale access version returns `409`. Access changes are audited. Supervisor assignment uses the Employee PATCH endpoint and requires an Admin. Supervisors gain direct-report visibility. Approvals require separate grants. `GET /auth/me` includes effective `permissions` and `isSupervisor`.
+
 ## 2. Users (create accounts)
 
 Path: `/users`
@@ -200,8 +217,8 @@ Path: `/users`
 | Method | Path | Who | What it does |
 |---|---|---|---|
 | POST | `/users/create-admin` | SUPER_ADMIN | Create a company `ADMIN` or another `SUPER_ADMIN` |
-| POST | `/users/create-employee` | SUPER_ADMIN, ADMIN, HR_MANAGER | Create an `EMPLOYEE` (default) or `HR_MANAGER` with an employee profile |
-| PATCH | `/users/:userId/reset-password` | SUPER_ADMIN, ADMIN, HR_MANAGER | Set a user's password and log them out everywhere |
+| POST | `/users/create-employee` | Super Admin, Admin or an Employee with permission | Create an Employee and an employee profile |
+| PATCH | `/users/:userId/reset-password` | Super Admin, Admin or an Employee with permission | Set a user's password and log them out everywhere |
 
 Accounts created this way are marked email-verified. No email is sent.
 
@@ -232,8 +249,11 @@ POST /api/v1/users/create-employee
     "firstName": "Karim",
     "lastName": "Hossain",
     "email": "karim@roottop.com",
+    "contactEmail": "karim.personal@example.com",
     "mobileNumber": "01811000000",
     "gender": "MALE",
+    "bloodGroup": "O_POSITIVE",
+    "dateOfBirth": "1990-05-12",
     "joinDate": "2026-01-01",
     "jobStatus": "ACTIVE",
     "branchId": "<branchId>",
@@ -243,7 +263,7 @@ POST /api/v1/users/create-employee
   }
 }
 ```
-Required: `password`, `employeeCode`, `firstName`, `email`, `gender`, `joinDate`. A SUPER_ADMIN also sends `companyId`.
+Creation requires `password`, `employeeCode`, `firstName`, `lastName`, `email` (sign-in), `gender`, `joinDate`, `dateOfBirth`, `bloodGroup` and `mobileNumber`. SUPER_ADMIN also supplies `companyId`. Contact email, profile photo and organization assignments are optional.
 
 Allowed values: `gender` = `MALE | FEMALE | OTHER`. `jobStatus` = `ACTIVE | CONFIRMED | NON_CONFIRM | RELEASED | RETIREMENT | TERMINATION | DISMISSED | EXPIRED | NOT_IN_SERVICE`. `bloodGroup` = `A_POSITIVE … O_NEGATIVE`. `maritalStatus` = `SINGLE | MARRIED | DIVORCED | WIDOWED`.
 
@@ -263,9 +283,10 @@ Path: `/companies`. Each company is one tenant.
 |---|---|---|
 | POST | `/companies` | SUPER_ADMIN |
 | GET | `/companies` | SUPER_ADMIN |
-| GET | `/companies/:id` | SUPER_ADMIN, ADMIN, HR_MANAGER (own company only) |
+| GET | `/companies/:id` | Super Admin, Admin or an Employee with permission (own company only) |
 | PATCH | `/companies/:id` | SUPER_ADMIN, ADMIN (own company only) |
 | DELETE | `/companies/:id` | SUPER_ADMIN |
+| GET | `/companies/:id/logo` | anyone in that company (SUPER_ADMIN: any) |
 
 ```json
 POST /api/v1/companies
@@ -281,6 +302,10 @@ POST /api/v1/companies
 }
 ```
 `subDomain` may only contain lowercase letters, numbers and `-`. Other optional fields: `logoUrl`, `faviconUrl`, `footerContactInfo`, `serviceExpiryDate`, `paymentReminderStartDate`.
+
+`PATCH` accepts `null` for `logoUrl`, `faviconUrl`, `address`, `contactEmail`, `contactNumber` and `footerContactInfo` to clear them.
+
+**Logo for letterheads:** `GET /companies/:id/logo` returns the logo **image bytes** (not JSON). The server downloads `logoUrl` itself, asking for PNG/JPEG (so image CDNs such as Next.js `/_next/image` don't answer with WebP/AVIF), with a 5 s timeout and a 2 MB limit. `404` when there is no logo, `502` when it can't be downloaded or isn't PNG/JPEG. The web dashboard uses it for PDF letterheads (no CORS problems).
 
 `timeZone` is the **default office time zone** (IANA name, default `Asia/Dhaka`). An unknown name is rejected with 400. A company ADMIN changes it with `PATCH /companies/:id { "timeZone": "Asia/Dhaka" }`.
 
@@ -310,13 +335,13 @@ Path: `/branches`
 
 | Method | Path | Who |
 |---|---|---|
-| POST | `/branches` | SUPER_ADMIN, ADMIN, HR_MANAGER |
+| POST | `/branches` | Super Admin, Admin or an Employee with permission |
 | GET | `/branches` (`?companyId=`) | managers + EMPLOYEE |
 | GET | `/branches/:id` | managers + EMPLOYEE |
-| PATCH | `/branches/:id` | SUPER_ADMIN, ADMIN, HR_MANAGER |
+| PATCH | `/branches/:id` | Super Admin, Admin or an Employee with permission |
 | DELETE | `/branches/:id` | SUPER_ADMIN, ADMIN |
 
-In this guide, **managers** means SUPER_ADMIN, ADMIN and HR_MANAGER.
+In this guide, **managers** means Super Admin, Admin and Employees holding the required permission.
 
 ```json
 POST /api/v1/branches
@@ -339,7 +364,15 @@ POST /api/v1/branches
 
 ## 6. Departments
 
-Path: `/departments`. Access is the same as branches.
+Path: `/departments`.
+
+| Method | Path | Who |
+|---|---|---|
+| POST | `/departments` | managers |
+| GET | `/departments` | managers + EMPLOYEE |
+| GET | `/departments/:id` | managers + EMPLOYEE |
+| PATCH | `/departments/:id` | managers |
+| DELETE | `/departments/:id` | SUPER_ADMIN, ADMIN |
 
 ```json
 POST /api/v1/departments
@@ -350,7 +383,15 @@ POST /api/v1/departments
 
 ## 7. Designations
 
-Path: `/designations`. Access is the same as branches.
+Path: `/designations`.
+
+| Method | Path | Who |
+|---|---|---|
+| POST | `/designations` | managers |
+| GET | `/designations` | managers + EMPLOYEE |
+| GET | `/designations/:id` | managers + EMPLOYEE |
+| PATCH | `/designations/:id` | managers |
+| DELETE | `/designations/:id` | SUPER_ADMIN, ADMIN |
 
 ```json
 POST /api/v1/designations
@@ -379,13 +420,32 @@ GET /api/v1/employees?searchTerm=karim&departmentId=<id>&jobStatus=ACTIVE&page=1
 - Filters: `companyId`, `branchId`, `departmentId`, `designationId`, `supervisorId`, `jobStatus`, `gender`.
 - `sortBy`: `createdAt`, `joinDate`, `employeeCode` or `firstName`.
 
-**Update** (send `null` to unassign a branch, department, designation or supervisor)
+**Update**
 ```json
 PATCH /api/v1/employees/<id>
 { "employee": { "designationId": "<id>", "supervisorId": null, "jobStatus": "CONFIRMED" } }
 ```
 
+Send `null` to clear an optional profile field or remove an organization or supervisor assignment. Omit a field to keep its current value. Supervisor updates reject assignments that would create or join a reporting cycle.
+
 ---
+
+### Optional employee records and employment changes
+
+All routes below require Super Admin, Admin or the applicable employee read/write permission. The employee's company scopes reads and writes. `GET /employees/:id` includes `familyMembers`, `educationRecords` and `employmentChanges`. Existing employees start with empty lists. Onboarding does not require any of these records.
+
+| Method | Path | Body or result |
+| --- | --- | --- |
+| GET, POST | `/employees/:id/family` | List or add. Required strings `name`, `relationship`. Optional `phone`, `occupation`, `birthDate` (YYYY-MM-DD), `nomineePercent` (0–100). |
+| PATCH, DELETE | `/employees/:id/family/:recordId` | Edit individual fields or remove a single record. |
+| GET, POST | `/employees/:id/education` | List or add. Required strings `qualification`, `institution`. Optional `studyGroup`, `result`, numeric `graduationYear`. |
+| PATCH, DELETE | `/employees/:id/education/:recordId` | Edit individual fields or remove a single record. |
+| POST | `/employees/:id/changes` | `{ effectiveDate, changes, reason? }`. Supply one or more of `jobStatus`, `branchId`, `departmentId`, `designationId` in `changes`. A null organization ID clears that assignment. |
+| DELETE | `/employees/:id/changes/:recordId` | Cancel a pending change and retain the history row. |
+
+Choose today or a future date in the company's time zone. Today's change is applied in the request. The backend checks for due changes at startup and every minute. History records the old and new labels, effective date, actor, and application outcome. An unavailable transfer destination marks the change failed. Immediate placement and job-status edits through the existing profile PATCH are recorded too.
+
+`GET /employees?view=lookup&page=2&limit=100` returns paginated identity fields for pickers. The mobile directory uses server-side search and department filters. The dashboard CSV import uses the standard employee creation API per row and reports duplicates and validation errors by CSV record number.
 
 ## 9. Attendance policies & mappings
 
@@ -547,7 +607,7 @@ The day is recalculated after every approved punch, approval decision, manual ed
 
 | Method | Path | Who | What it does |
 |---|---|---|---|
-| POST | `/attendance/punch` | ADMIN, HR_MANAGER, EMPLOYEE (anyone with an employee profile) | Mobile punch IN or OUT |
+| POST | `/attendance/punch` | ADMIN and EMPLOYEE (anyone with an employee profile) | Mobile punch IN or OUT |
 | GET | `/attendance/my/today` | same | App home card: `nextPunchType` (IN/OUT), today's policy, holiday, leave, punches so far |
 | GET | `/attendance/my?month=YYYY-MM` or `?fromDate=&toDate=` | same | Own daily attendance, one entry per day up to today |
 | GET | `/attendance/my/:date` | same | One day: record, every punch, reconciliation requests |
@@ -646,7 +706,8 @@ Path: `/attendance-reconciliations`
 
 | Method | Path | Who | What it does |
 |---|---|---|---|
-| POST | `/attendance-reconciliations` | ADMIN, HR_MANAGER, EMPLOYEE | Submit a request |
+| POST | `/attendance-reconciliations` | ADMIN and EMPLOYEE with an employee profile | Submit a request |
+| GET | `/attendance-reconciliations/my/eligibility?date=YYYY-MM-DD` | same | Allowed date range, monthly usage and pending dates |
 | GET | `/attendance-reconciliations/my` | same | Own requests |
 | PATCH | `/attendance-reconciliations/:id/cancel` | same | Cancel own pending request |
 | GET | `/attendance-reconciliations?status=PENDING` | managers + supervisor | Approval queue (shows `PENDING` by default) |
@@ -666,6 +727,8 @@ Rules:
 - The date can't be in the future, and must be within `reconciliationDaysBack` days.
 - An employee can submit at most `reconciliationMaxPerMonth` requests per month.
 - Only one pending request is allowed per date.
+
+Eligibility defaults to the employee's local date. The date sets the month used to calculate the quota. The response data contains `earliestDate`, `latestDate`, `reconciliationDaysBack`, `month`, `maxPerMonth`, `usedThisMonth`, `remainingThisMonth` and `pendingDates`.
 
 When a request is approved, MANUAL punches are created and the day is recalculated.
 
@@ -702,11 +765,14 @@ Path: `/leaves`
 ### Rules
 
 - **Day count** skips holidays and policy weekends. A half day counts 0.5. If every day in the range is a weekend or holiday, the request is rejected.
-- **Half day** (`dayType: FIRST_HALF | SECOND_HALF`) only for a single day, and only if the type has `isHalfDayAllowed`. Two different halves of the same day can both be taken.
-- One application covers at most 90 days and cannot span two calendar years.
-- No overlap with another pending or approved application, otherwise `409`.
-- **Balance** (per calendar year of `fromDate`): `remaining = (entitled ?? yearlyDays) + carried + adjusted - taken - pending`. Asking for more than `remaining` returns `400`. Unpaid types return `remaining: null`.
-- Only in-service employees can apply. Past dates are allowed (for example, sick leave entered afterwards).
+- **Half day** (`dayType: FIRST_HALF | SECOND_HALF`) only for a single day, and only if the process policy allows half days **and** the type has `isHalfDayAllowed`. Two different halves of the same day can both be taken.
+- One application covers at most `maxDaysPerApplication` calendar days (process policy, default 90) and must stay inside one **leave year**. The employee's leave group may cap a type further (`maxDaysPerApplication`, working days).
+- No overlap with another pending or approved application (`409`), unless the process policy has `allowMultipleApplications`.
+- **Balance** (per leave year of `fromDate`): `remaining = (entitled ?? leave-group days ?? yearlyDays) + carried + adjusted - taken - pending - encashed`. Asking for more than `remaining` returns `400`, unless the policy has `allowNegativeBalance`. Unpaid types return `remaining: null`.
+- Only in-service employees can apply. Back-dating is limited by `maxBackdatedDays` (default: no limit) and employees need `minNoticeDays` notice (default 0; HR entries are exempt). These two are checked when applying / editing, not again on approval.
+- A **closed** leave year accepts no new applications, approvals, balance changes or encashments.
+- With `autoApproveAdminApplications`, an application HR / admin enters for someone else is approved immediately.
+- `year` in `/leaves/my`, `/leaves/my/balances` and `/leaves/balances` is the [leave-year key](#20-leave-policies). Omitting it returns applications from all years on `/leaves/my` and selects the running leave year on both balance endpoints.
 - **Approval:** managers, or the employee's direct supervisor. Nobody approves their own leave. Balance and overlap are checked again on approval.
 - **On approval** the past and current days of the leave are recalculated, so their flags become `L` / `LFH` / `LSH`. Future days get the flag when they are processed, and the app already shows them as leave.
 - The requester can cancel only while the application is `PENDING`.
@@ -715,9 +781,9 @@ Path: `/leaves`
 
 | Method | Path | Who | What it does |
 |---|---|---|---|
-| GET | `/leaves/my/preview?leaveTypeId=&fromDate=&toDate=&dayType=&excludeId=` | ADMIN, HR_MANAGER, EMPLOYEE | Day count, per-day breakdown and balance. Same checks as applying, nothing saved. `excludeId` = the pending application being edited (no clash with itself, its days are given back to the balance) |
-| POST | `/leaves` | same | Apply. ADMIN / HR_MANAGER may add `employeeId` to apply for that employee |
-| GET | `/leaves/my` (`?status=&year=`) | same | Own applications, newest first |
+| GET | `/leaves/my/preview?leaveTypeId=&fromDate=&toDate=&dayType=&excludeId=&employeeId=` | managers + EMPLOYEE | Day count, per-day breakdown and balance. Use `excludeId` for the pending application being edited so its days are credited back and it cannot overlap with itself. |
+| POST | `/leaves` | managers + EMPLOYEE | Apply. Managers may specify `employeeId` to apply on someone else's behalf. |
+| GET | `/leaves/my` (`?status=&year=`) | ADMIN and EMPLOYEE with an employee profile | Own applications, newest first |
 | GET | `/leaves/my/balances` (`?year=`) | same | Own balance per leave type |
 | PATCH | `/leaves/:id/cancel` | same | Cancel own pending application |
 | PATCH | `/leaves/my/:id` | same | Edit own **pending** application: `{ leaveTypeId, fromDate, toDate, dayType?, reason }`, same checks as applying. Approved / rejected / cancelled → 400 |
@@ -726,6 +792,8 @@ Path: `/leaves`
 | PATCH | `/leaves/:id` | managers + supervisor | Approve or reject |
 | GET | `/leaves/balances?employeeId=&year=` | managers | An employee's balances |
 | PUT | `/leaves/balances` | managers | Set entitlement override, carry-forward, adjustment |
+
+For preview and apply, omitting `employeeId` uses the caller's linked employee profile. Company Admins and Employees with `leave.applyFor` may specify an employee in their own company, and `SUPER_ADMIN` may specify an employee in any company.
 
 **Preview / apply**
 ```json
@@ -746,7 +814,7 @@ Here Friday and Saturday are weekends, so Thursday to Sunday is 2 days. Half day
 **Balance row** (from `/leaves/my/balances`)
 ```json
 { "leaveType": { "name": "Casual leave", "code": "CL", "isUnpaid": false }, "year": 2026,
-  "entitled": 10, "carried": 2, "adjusted": -1, "total": 11, "taken": 3, "pending": 1, "remaining": 7 }
+  "entitled": 10, "carried": 2, "adjusted": -1, "total": 11, "taken": 3, "pending": 1, "encashed": 0, "remaining": 7 }
 ```
 
 **Approve / reject**
@@ -756,7 +824,7 @@ PATCH /api/v1/leaves/<id>
 ```
 The response has `leave` and `recomputedDays` (how many daily attendance rows were recalculated).
 
-**Adjust a balance** (`entitled: null` goes back to the type's `yearlyDays`)
+**Adjust a balance** (`entitled: null` restores the leave-group entitlement or, when the group has no entry for that type, the type's `yearlyDays`)
 ```json
 PUT /api/v1/leaves/balances
 { "employeeId": "<id>", "leaveTypeId": "<id>", "year": 2026, "carried": 2, "adjusted": -1, "remarks": "Carry forward from 2025" }
@@ -776,7 +844,7 @@ Path: `/tracking`
 
 | Method | Path | Who | What |
 |---|---|---|---|
-| GET | `/tracking/my` | ADMIN, HR_MANAGER, EMPLOYEE (with an employee profile) | `{ isTrackingEnabled, active, intervalSeconds }`: whether the app should send points now |
+| GET | `/tracking/my` | ADMIN and EMPLOYEE (with an employee profile) | `{ isTrackingEnabled, active, intervalSeconds }`: whether the app should send points now |
 | POST | `/tracking/ping` | same | store 1–100 points (the app batches points it couldn't send while offline) |
 | GET | `/tracking/live` (`?branchId=&departmentId=&companyId=`) | managers + EMPLOYEE (supervisor: direct reports only) | last position of every in-service employee, office zones, counts |
 | GET | `/tracking/history/:employeeId` (`?date=YYYY-MM-DD` or `?from=&to=` ISO, max 7 days) | managers + supervisor | route points, punches, zones, distance |
@@ -819,7 +887,7 @@ The employee checks in at the office first. When they go out to a client or site
 
 | Method | Path | Who | Body / query |
 |---|---|---|---|
-| POST | `/visits/start` | ADMIN, HR_MANAGER, EMPLOYEE (with an employee profile) | `{ clientName, purpose?, latitude, longitude, address? }` |
+| POST | `/visits/start` | ADMIN and EMPLOYEE (with an employee profile) | `{ clientName, purpose?, latitude, longitude, address? }` |
 | POST | `/visits/end` | same | `{ notes?, latitude, longitude, address? }` |
 | GET | `/visits/my` | same | `?date=YYYY-MM-DD` (default today) → `{ date, ongoing, visits[] }` |
 | GET | `/visits` | managers + supervisor (direct reports) | `?date=&employeeId=` → `{ date, counts, visits[] }` with `employee` |
@@ -836,19 +904,113 @@ Whole days away at a client or site, applied for in advance and approved like le
 
 | Method | Path | Who | Body / query |
 |---|---|---|---|
-| POST | `/visit-applications` | ADMIN, HR_MANAGER, EMPLOYEE (with an employee profile) | `{ fromDate, toDate, clientName, purpose, employeeId? }` (`employeeId`: HR / admin applying for that employee) |
-| GET | `/visit-applications/my` | same | `?status=&year=` |
+| POST | `/visit-applications` | managers + EMPLOYEE | `{ fromDate, toDate, clientName, purpose, employeeId? }`. Managers can specify an employee using the same scope as for leave applications. |
+| GET | `/visit-applications/my` | ADMIN and EMPLOYEE with an employee profile | `?status=&year=`, where `year` filters the start date by calendar year |
 | PATCH | `/visit-applications/:id/cancel` | same | pending only |
 | GET | `/visit-applications` | managers + supervisor (direct reports) | `?status=PENDING` (default) `&employeeId=` (paginated) |
 | PATCH | `/visit-applications/:id` | managers + supervisor | `{ status: "APPROVED" | "REJECTED", remarks? }` |
 
 Rules:
-- At most 31 days per application.
+- The process policy sets the maximum calendar days per application through `maxVisitDays` (default 31).
 - `dayCount` counts working days only: weekends and holidays are skipped, and a range with none is refused.
-- An overlap with another pending or approved visit, or with leave, returns 409.
+- An overlap with pending or approved leave returns `409`. Pending or approved visits also block overlapping visits unless `allowMultipleVisitsSameDate` is enabled.
+- Visits are submitted as pending, including entries made by managers. The leave-year close preview counts pending visits alongside pending leave. Visit submission and approval do not check the leave year's closed status.
 - `serialNo` is numbered per company and shown as VA-0001.
 - Nobody can decide their own application.
 - Approval re-checks the dates, then recomputes past and current days, which become `V`. The flag order follows spec 5.1: holiday, weekend, leave, **visit**, then absent or punch flags.
+
+---
+
+## 19. Reports
+
+Path: `/reports`. Read-only and **not paginated**: each returns the whole result for a bounded range so the client can pivot, total and export it. Scope works like the list endpoints: managers see their company (super admin: all, or `?companyId=`), supervisors (role `EMPLOYEE`) see their direct reports. Every endpoint takes `branchId`, `departmentId` and `employeeId` filters.
+
+| Method | Path | Who | Query | Returns |
+|---|---|---|---|---|
+| GET | `/reports/attendance/daily` | managers + supervisors | `fromDate, toDate` (≤ 92 days), `flag` | `{ fromDate, toDate, data }`: daily records with `employee`, `attendancePolicy` and `overtimeMinutes` |
+| GET | `/reports/attendance/summary` | managers + supervisors | `fromDate, toDate` (≤ 92 days) | per employee: `flagCounts`, `presentDays`, `lateDays`, `leaveDays`, `lateMinutes`, `earlyOutDays`, `missedOutDays`, `workingMinutes`, `overtimeMinutes`, `attendancePercent`, `avgInTime`, … |
+| GET | `/reports/attendance/punches` | managers + supervisors | `fromDate, toDate` (≤ 31 days) | every punch (any status / source) with `employee`, `hotspot` |
+| GET | `/reports/attendance/policy-assignment` | managers | `date` (default today) | each in-service employee with the policy that applies that day (resolved like the engine) |
+| GET | `/reports/leave/balances` | managers + supervisors | `year` | every employee with a balance row per leave type (same formula as `/leaves/balances`) |
+| GET | `/reports/leave/applications` | managers + supervisors | `fromDate, toDate` (≤ 366 days, overlap), `status`, `leaveTypeId`, `decidedOnly=true` | applications with `employee`, `leaveType`, `actionByName` |
+| GET | `/reports/leave/visits` | managers + supervisors | `fromDate, toDate` (≤ 366 days, overlap), `status` | visit applications with `employee`, `actionByName` |
+| GET | `/reports/leave/adjustments` | managers | `year` | stored balance overrides (entitled / carried / adjusted / remarks) |
+
+- Date ranges are inclusive. The end date defaults to today in the scoped company's time zone. The start date defaults to 30 days before the end date.
+- Reports return their result object inside the standard response's `data` field. For example, daily rows are at `data.data`, with `data.fromDate` and `data.toDate`.
+- Daily and summary reports omit days whose assigned policy has `excludeFromAttendanceReport` enabled.
+- `overtimeMinutes` is an estimate for `P`, `D` and `E` records with a scheduled start and end. It is the positive difference between worked minutes and scheduled minutes. On `W` and `H` records, all worked minutes count.
+- `attendancePercent` uses the stored daily records. The numerator counts `P`, `D`, `E` and `V`. The denominator subtracts one day for each `W`, `H`, `L` or `HL` record and half a day for each `LFH` or `LSH` record. The result is rounded to one decimal place and is `null` when there are no expected days.
+- Leave balances default to the running leave year per company. Leave adjustments default to the current calendar year. Pass the leave-year key to the adjustments report when those years differ.
+- For leave applications, omit `decidedOnly` to use `status`. Any nonempty `decidedOnly` value, including `false`, currently selects approved and rejected applications and overrides `status`.
+
+---
+
+## 20. Leave policies
+
+Company-wide leave settings (spec LV-4 – LV-7). The API uses company defaults until a custom policy is saved. For `SUPER_ADMIN`, pass `companyId` in the body when creating a leave year or group or saving either policy. Pass `?companyId=` when reading either policy.
+
+### Leave years — `/leave-years`
+
+| Method | Path | Who |
+|---|---|---|
+| GET | `/leave-years` | managers → `{ current, data[] }`. `current` describes the running year and is `null` for an unfiltered platform-wide request. A calendar-year fallback has `id: null`. |
+| POST | `/leave-years` | managers — `{ name, startDate, endDate }` |
+| PATCH | `/leave-years/:id` | managers (not when closed) |
+| DELETE | `/leave-years/:id` | SUPER_ADMIN, ADMIN (not when closed) |
+| GET | `/leave-years/:id/close-preview` | SUPER_ADMIN, ADMIN → pending leave / visit counts, next leave year |
+| POST | `/leave-years/:id/close` | SUPER_ADMIN, ADMIN |
+
+- Leave years can't overlap; each is keyed by the **year it ends in** (`key`; Jul 2026 – Jun 2027 → 2027), and only one may end in a given year. Balances (`LeaveBalance.year`), encashments and the `year` query parameters use this key.
+- A date no leave year covers uses its **calendar year** (cut short where a configured year begins). If that calendar year's key is already used by a configured year, the request is rejected: add a leave year for it.
+- **Close:** refused while any leave or visit application in the year is pending. Unused paid leave is carried into the next leave year (created automatically with the same length when missing) up to the employee's leave-group `maxCarryForward` per type (no group → nothing carried), written as `carried` on the next year's balance. Then the year is locked. Returns `{ leaveYear, nextLeaveYear, carriedBalances, carriedDays }`. Can't be undone.
+
+### Leave groups — `/leave-groups`
+
+| Method | Path | Who |
+|---|---|---|
+| GET / POST | `/leave-groups` | managers |
+| PATCH | `/leave-groups/:id` | managers (`types` replaces the whole list) |
+| DELETE | `/leave-groups/:id` | SUPER_ADMIN, ADMIN (members fall back to type defaults) |
+| GET | `/leave-groups/members?leaveGroupId=&branchId=&departmentId=` | managers (`leaveGroupId=none` = employees without a group) |
+| PUT | `/leave-groups/assign` | managers — `{ leaveGroupId \| null, employeeIds[] }` |
+
+```json
+POST /api/v1/leave-groups
+{ "name": "Permanent", "types": [ { "leaveTypeId": "<CL>", "days": 14, "maxCarryForward": 5, "maxDaysPerApplication": 3 } ] }
+```
+A member's entitlement for a type = the group's `days` (an individual `entitled` override on the balance still wins). Types not in the group use the type's `yearlyDays`.
+
+### Process policy — `/leave-process-policy`
+
+`GET` (managers), `PUT` (SUPER_ADMIN, ADMIN) with every field:
+
+| Field | Default | Meaning |
+|---|---|---|
+| `allowHalfDay` | true | half days allowed at all (AND-ed with the type flag) |
+| `allowMultipleApplications` | false | overlapping leave applications accepted |
+| `allowNegativeBalance` | false | applying beyond the remaining balance |
+| `maxDaysPerApplication` | 90 | calendar days per application |
+| `maxBackdatedDays` | null | how far in the past leave may start (null = no limit) |
+| `minNoticeDays` | 0 | days of notice for employees (HR entries exempt) |
+| `autoApproveAdminApplications` | false | HR / admin entries for others are approved at once |
+| `allowMultipleVisitsSameDate` | false | overlapping visit applications accepted |
+| `maxVisitDays` | 31 | calendar days per visit application |
+
+### Encashment policy — `/leave-encashment-policy`
+
+`GET` (managers), `PUT` (SUPER_ADMIN, ADMIN): `{ isEnabled, leaveTypeIds[], basis: FIXED | GROSS | BASIC, fixedAmountPerDay, perDayDivisor, maxDaysPerYear, minBalanceToKeep }`. Only paid types can be eligible. `fixedAmountPerDay` is required for an enabled FIXED policy.
+
+### Encashments — `/leave-encashments`
+
+| Method | Path | Who |
+|---|---|---|
+| GET | `/leave-encashments?year=&employeeId=&companyId=` | managers. Omitting `year` lists all years. |
+| GET | `/leave-encashments/encashable?employeeId=&year=` | managers → `{ policy, leaveYear, types[] }`, with `leaveType`, `remaining`, `encashed` and `encashable` per type |
+| POST | `/leave-encashments` | managers — `{ employeeId, leaveTypeId, days, year?, salaryMonth?, remarks? }` |
+| DELETE | `/leave-encashments/:id` | SUPER_ADMIN, ADMIN (only while the leave year is open) |
+
+Preview and create default to the employee's running leave year. For each eligible type, `encashable` is the remaining balance above `minBalanceToKeep`, capped by the unused part of `maxDaysPerYear` when set, floored at zero and rounded down to a half-day step. Encashed days are subtracted from that leave year's balance. For FIXED, `amount` is days × `fixedAmountPerDay`, rounded to two decimal places. For GROSS or BASIC, it stays `null`.
 
 ---
 
@@ -900,7 +1062,7 @@ curl -b cookies.txt http://localhost:5000/api/v1/auth/me
 
 These come next, roughly in this order:
 
-- **Leave, remaining parts**: hourly leave (`HL`), visit (`V`), leave groups, leave-year closing with automatic carry-forward, multi-level approver setup, encashment. Approved leave cannot be revoked yet.
+- **Leave, remaining parts**: hourly leave (`HL`), multi-level approver setup, eligibility rules, earn leave, compensated extra time, encashment amounts from salary (needs payroll). Approved leave cannot be revoked yet.
 - Rostering and shifts, overtime, deduction policy
 - Attendance devices (RFID) and Excel upload of punches
 - A nightly automatic job. For now, call `POST /attendance/process` by hand.

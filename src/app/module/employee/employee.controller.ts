@@ -14,7 +14,7 @@ const getAllEmployees = catchAsync(
         const filters = paginationUtils.pick(query, [...employeeFilterableFields]) as IEmployeeFilters;
         const options = paginationUtils.pick(query, [...paginationFields]);
 
-        const result = await EmployeeService.getAllEmployees(req.user, filters, options);
+        const result = await EmployeeService.getAllEmployees(req.user, filters, options, query.view === "lookup");
 
         sendResponse(res, {
             httpStatusCode: status.OK,

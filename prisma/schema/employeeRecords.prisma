@@ -1,0 +1,52 @@
+model EmployeeFamilyMember {
+  id String @id @default(uuid(7))
+  employeeId String
+  employee Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  name String
+  relationship String
+  phone String?
+  birthDate DateTime? @db.Date
+  occupation String?
+  nomineePercent Float?
+  @@index([employeeId])
+  @@map("employee_family_members")
+}
+
+model EmployeeEducation {
+  id String @id @default(uuid(7))
+  employeeId String
+  employee Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  qualification String
+  institution String
+  graduationYear Int?
+  studyGroup String?
+  result String?
+  @@index([employeeId])
+  @@map("employee_education")
+}
+
+enum EmploymentChangeState {
+  PENDING
+  APPLIED
+  CANCELLED
+  FAILED
+}
+
+model EmployeeEmploymentChange {
+  id String @id @default(uuid(7))
+  employeeId String
+  employee Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  effectiveDate DateTime @db.Date
+  changes Json
+  targetLabels Json
+  previousLabels Json?
+  state EmploymentChangeState @default(PENDING)
+  reason String?
+  failure String?
+  createdById String
+  createdAt DateTime @default(now())
+  appliedAt DateTime?
+  @@index([employeeId, effectiveDate])
+  @@index([state, effectiveDate])
+  @@map("employee_employment_changes")
+}

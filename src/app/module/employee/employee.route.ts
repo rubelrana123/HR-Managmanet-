@@ -1,28 +1,31 @@
 import { Router } from "express";
 import { Role } from "../../../generated/prisma/enums";
-import { checkAuth } from "../../middleware/checkAuth";
+import { checkAuth, checkPermission } from "../../middleware/checkAuth";
 import { validateRequest } from "../../middleware/validateRequest";
 import { EmployeeController } from "./employee.controller";
+import { EmployeeRecordsRoutes } from "./employeeRecords.route";
 import { updateEmployeeZodSchema } from "./employee.validation";
 
 const router = Router();
 
-const managers = [Role.SUPER_ADMIN, Role.ADMIN, Role.HR_MANAGER];
 
 // create → POST /users/create-employee
 // own profile → GET /auth/me
 router.get("/",
-    checkAuth(...managers),
+    checkPermission("employees.read", ["leave.applyFor", "visits.applyFor", "attendance.write", "leave.balances.read",
+        "leave.encashment.read", "attendance.read", "attendance.reports", "leave.reports", "visits.reports"]),
     EmployeeController.getAllEmployees);
 router.get("/:id",
-    checkAuth(...managers),
+    checkPermission("employees.read"),
     EmployeeController.getEmployeeById);
 router.patch("/:id",
-    checkAuth(...managers),
+    checkPermission("employees.write"),
     validateRequest(updateEmployeeZodSchema),
     EmployeeController.updateEmployee);
 router.delete("/:id",
     checkAuth(Role.SUPER_ADMIN, Role.ADMIN),
     EmployeeController.deleteEmployee);
+
+router.use("/:id", EmployeeRecordsRoutes);
 
 export const EmployeeRoutes = router;

@@ -4,6 +4,7 @@ import AppError from "../../errorHelpers/AppError";
 import { IRequestUser } from "../../interfaces/requestUser.interface";
 import { auth } from "../../lib/auth";
 import { prisma } from "../../lib/prisma";
+import { readGrants } from "../../utils/permissions";
 import { tenantUtils } from "../../utils/tenant";
 import { ICreateAdminPayload, ICreateEmployeePayload, IResetPasswordPayload } from "./user.interface";
 
@@ -88,11 +89,9 @@ const createAdmin = async (payload: ICreateAdminPayload) => {
  */
 const createEmployee = async (payload: ICreateEmployeePayload, user: IRequestUser) => {
     const { password, employee } = payload;
-    const role = payload.role ?? Role.EMPLOYEE;
-
-    // HR managers cannot create other HR managers
-    if (role === Role.HR_MANAGER && user.role === Role.HR_MANAGER) {
-        throw new AppError(status.FORBIDDEN, "Only an admin can create an HR manager");
+    const role = Role.EMPLOYEE;
+    if (employee.supervisorId && user.role === Role.EMPLOYEE) {
+        throw new AppError(status.FORBIDDEN, "Only an admin can assign a supervisor");
     }
 
     const companyId = tenantUtils.resolveCompanyId(user, payload.companyId);
@@ -145,7 +144,7 @@ const createEmployee = async (payload: ICreateEmployeePayload, user: IRequestUse
                 }
             })
 
-            return tx.employee.create({
+            const createdEmployee = await tx.employee.create({
                 data: {
                     userId: userData.user.id,
                     companyId,
@@ -162,8 +161,15 @@ const createEmployee = async (payload: ICreateEmployeePayload, user: IRequestUse
                         select: { id: true, email: true, name: true, role: true, status: true, emailVerified: true }
                     },
                 }
-            })
-        })
+            });
+            if (supervisorId) {
+                await tx.userAccessAudit.create({ data: {
+                    targetUserId: userData.user.id, actorUserId: user.userId,
+                    previous: { supervisorId: null }, current: { supervisorId },
+                } });
+            }
+            return createdEmployee;
+        });
 
         return result;
     } catch (error) {
@@ -178,8 +184,8 @@ const createEmployee = async (payload: ICreateEmployeePayload, user: IRequestUse
 /**
  * Admin / HR sets a user's password (there is no email-based reset).
  * - SUPER_ADMIN: any user
- * - ADMIN: users of their company (not super admins)
- * - HR_MANAGER: EMPLOYEE users of their company
+ * - ADMIN: employees in their own company
+ * - Delegated employees: employees without grants in their own company
  * All of the target's sessions are revoked, so old logins stop working.
  */
 const resetUserPassword = async (targetUserId: string, payload: IResetPasswordPayload, user: IRequestUser) => {
@@ -201,11 +207,7 @@ const resetUserPassword = async (targetUserId: string, payload: IResetPasswordPa
             throw new AppError(status.NOT_FOUND, "User not found");
         }
 
-        const allowedTargets: Role[] = user.role === Role.ADMIN
-            ? [Role.ADMIN, Role.HR_MANAGER, Role.EMPLOYEE]
-            : [Role.EMPLOYEE];
-
-        if (!allowedTargets.includes(target.role)) {
+        if (target.role !== Role.EMPLOYEE) {
             throw new AppError(status.FORBIDDEN, "You cannot reset the password of this user");
         }
     }
@@ -214,6 +216,16 @@ const resetUserPassword = async (targetUserId: string, payload: IResetPasswordPa
     const hashedPassword = await ctx.password.hash(payload.newPassword);
 
     await prisma.$transaction(async (tx) => {
+        if (user.role === Role.EMPLOYEE) {
+            await tx.$queryRaw`SELECT id FROM "user" WHERE id = ${target.id} FOR UPDATE`;
+            const current = await tx.user.findUniqueOrThrow({ where: { id: target.id, isDeleted: false }, select: {
+                permissionGrants: true,
+                employee: { select: { _count: { select: { subordinates: { where: { isDeleted: false } } } } } },
+            } });
+            if (readGrants(current.permissionGrants).length || current.employee?._count.subordinates) {
+                throw new AppError(status.FORBIDDEN, "Only an admin can reset this employee?s password");
+            }
+        }
         const updated = await tx.account.updateMany({
             where: { userId: target.id, providerId: "credential" },
             data: { password: hashedPassword },

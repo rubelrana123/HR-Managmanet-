@@ -13,8 +13,8 @@ import { dateTimeUtils } from "../../utils/dateTime";
 import { employeeAccess } from "../../utils/employeeAccess";
 import { paginationUtils } from "../../utils/pagination";
 import { IN_SERVICE_STATUSES, attendanceEngine } from "../attendance/attendance.engine";
+import { leaveCalendar } from "../leave/leave.calendar";
 
-const MAX_SPAN_DAYS = 31;
 const ACTIVE = [RequestStatus.PENDING, RequestStatus.APPROVED];
 
 export interface IApplyVisitPayload {
@@ -48,8 +48,11 @@ const planVisit = async (employee: PlanEmployee, fromDate: string, toDate: strin
     if (toDate < fromDate) {
         throw new AppError(status.BAD_REQUEST, "To date must be on or after from date");
     }
-    if (dateTimeUtils.diffInDays(fromDate, toDate) + 1 > MAX_SPAN_DAYS) {
-        throw new AppError(status.BAD_REQUEST, `One application can cover at most ${MAX_SPAN_DAYS} days`);
+    // longest visit and same-day visits come from the company's leave process policy
+    const policy = await leaveCalendar.getProcessPolicy(employee.companyId);
+
+    if (dateTimeUtils.diffInDays(fromDate, toDate) + 1 > policy.maxVisitDays) {
+        throw new AppError(status.BAD_REQUEST, `One application can cover at most ${policy.maxVisitDays} days`);
     }
     if (fromDate < dateTimeUtils.fromDbDate(employee.joinDate)) {
         throw new AppError(status.BAD_REQUEST, "A visit cannot start before the joining date");
@@ -78,7 +81,7 @@ const planVisit = async (employee: PlanEmployee, fromDate: string, toDate: strin
         prisma.leaveApplication.findFirst({ where: { employeeId: employee.id, status: { in: ACTIVE }, ...range } }),
     ]);
 
-    if (visit) {
+    if (visit && !policy.allowMultipleVisitsSameDate) {
         throw new AppError(status.CONFLICT, `You already have a ${visit.status.toLowerCase()} visit from ${dateTimeUtils.fromDbDate(visit.fromDate)} to ${dateTimeUtils.fromDbDate(visit.toDate)}`);
     }
     if (leave) {
@@ -103,7 +106,7 @@ const recompute = async (employeeId: string, fromDate: Date, toDate: Date) => {
 // ───────────── employee ─────────────
 
 const applyVisit = async (user: IRequestUser, payload: IApplyVisitPayload) => {
-    const employee = await employeeAccess.getApplicant(user, payload.employeeId);
+    const employee = await employeeAccess.getApplicant(user, payload.employeeId, "visits.applyFor");
     if (!IN_SERVICE_STATUSES.includes(employee.jobStatus)) {
         throw new AppError(status.FORBIDDEN, "Only in-service employees can apply for a visit");
     }

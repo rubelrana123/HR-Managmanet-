@@ -39,9 +39,14 @@ model Company {
   attendanceConfiguration   AttendanceConfiguration?
 
   // leave
-  leaveTypes        LeaveType[]
-  leaveBalances     LeaveBalance[]
-  leaveApplications LeaveApplication[]
+  leaveTypes            LeaveType[]
+  leaveBalances         LeaveBalance[]
+  leaveApplications     LeaveApplication[]
+  leaveYears            LeaveYear[]
+  leaveGroups           LeaveGroup[]
+  leaveProcessPolicy    LeaveProcessPolicy?
+  leaveEncashmentPolicy LeaveEncashmentPolicy?
+  leaveEncashments      LeaveEncashment[]
 
   // tracking
   locationPings     LocationPing[]

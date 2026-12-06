@@ -1,11 +1,13 @@
 import status from "http-status";
+import { recordProfileChange } from "./employmentHistory";
 import { Prisma } from "../../../generated/prisma/client";
-import { UserStatus } from "../../../generated/prisma/enums";
+import { Role, UserStatus } from "../../../generated/prisma/enums";
 import AppError from "../../errorHelpers/AppError";
 import { IRequestUser } from "../../interfaces/requestUser.interface";
 import { prisma } from "../../lib/prisma";
 import { IPaginationOptions, paginationUtils } from "../../utils/pagination";
 import { tenantUtils } from "../../utils/tenant";
+import { employeeAccess } from "../../utils/employeeAccess";
 import { employeeSearchableFields, employeeSortableFields } from "./employee.constant";
 import { IEmployeeFilters, IUpdateEmployeePayload } from "./employee.interface";
 
@@ -17,19 +19,23 @@ const employeeListInclude = {
     user: { select: { id: true, role: true, status: true, emailVerified: true } },
 } satisfies Prisma.EmployeeInclude;
 
-const getAllEmployees = async (user: IRequestUser, filters: IEmployeeFilters, options: IPaginationOptions) => {
+const getAllEmployees = async (user: IRequestUser, filters: IEmployeeFilters, options: IPaginationOptions, lookup = false) => {
     const { page, limit, skip, sortBy, sortOrder } = paginationUtils.calculatePagination(options);
     const { searchTerm, companyId, ...exactFilters } = filters;
 
     const andConditions: Prisma.EmployeeWhereInput[] = [
-        { ...tenantUtils.companyScope(user, companyId), isDeleted: false },
+        { ...(lookup ? employeeAccess.employeeScope(user, companyId) : tenantUtils.companyScope(user, companyId)), isDeleted: false },
     ];
 
     if (searchTerm) {
         andConditions.push({
-            OR: employeeSearchableFields.map((field) => ({
-                [field]: { contains: searchTerm, mode: "insensitive" },
-            })),
+            OR: [
+                ...employeeSearchableFields.map(field => ({ [field]: { contains: searchTerm, mode: "insensitive" } })),
+                { designation: { name: { contains: searchTerm, mode: "insensitive" } } },
+                { AND: searchTerm.trim().split(/\s+/).map(word => ({ OR: [
+                    { firstName: { contains: word, mode: "insensitive" } }, { lastName: { contains: word, mode: "insensitive" } },
+                ] })) },
+            ],
         });
     }
 
@@ -41,14 +47,11 @@ const getAllEmployees = async (user: IRequestUser, filters: IEmployeeFilters, op
 
     const orderField = (employeeSortableFields as readonly string[]).includes(sortBy) ? sortBy : "createdAt";
 
+    const query = { where, skip, take:limit, orderBy:[{[orderField]:sortOrder}, {id:"asc"}] } satisfies Prisma.EmployeeFindManyArgs;
     const [data, total] = await Promise.all([
-        prisma.employee.findMany({
-            where,
-            skip,
-            take: limit,
-            orderBy: { [orderField]: sortOrder },
-            include: employeeListInclude,
-        }),
+        lookup
+            ? prisma.employee.findMany({...query, select:{id:true, employeeCode:true, firstName:true, lastName:true}})
+            : prisma.employee.findMany({...query, include:employeeListInclude}),
         prisma.employee.count({ where }),
     ]);
 
@@ -67,6 +70,9 @@ const getEmployeeById = async (id: string, user: IRequestUser) => {
         },
         include: {
             ...employeeListInclude,
+            familyMembers: { orderBy: { id: "asc" } },
+            educationRecords: { orderBy: { id: "asc" } },
+            employmentChanges: { orderBy: [{effectiveDate:"desc"}, {createdAt:"desc"}, {id:"desc"}] },
             subordinates: {
                 where: { isDeleted: false },
                 select: { id: true, employeeCode: true, firstName: true, lastName: true },
@@ -92,6 +98,9 @@ const updateEmployee = async (id: string, payload: IUpdateEmployeePayload, user:
     const { companyId } = existing;
     const { branchId, departmentId, designationId, supervisorId } = employee;
 
+    if (supervisorId !== undefined && user.role === Role.EMPLOYEE) {
+        throw new AppError(status.FORBIDDEN, "Only an admin can change the supervisor");
+    }
     if (supervisorId === id) {
         throw new AppError(status.BAD_REQUEST, "An employee cannot be their own supervisor");
     }
@@ -110,17 +119,40 @@ const updateEmployee = async (id: string, payload: IUpdateEmployeePayload, user:
     if (!supervisor) throw new AppError(status.NOT_FOUND, "Supervisor not found");
 
     await prisma.$transaction(async (tx) => {
+        await recordProfileChange(tx, id, employee, user.userId);
+        if (supervisorId) {
+            const checked = new Set([id]);
+            let nextId: string | null = supervisorId;
+            while (nextId) {
+                if (checked.has(nextId)) {
+                    throw new AppError(status.BAD_REQUEST, "This supervisor assignment would create or join a reporting cycle");
+                }
+                checked.add(nextId);
+                const ancestor: { supervisorId: string | null } | null = await tx.employee.findFirst({
+                    where: { id: nextId, companyId, isDeleted: false },
+                    select: { supervisorId: true },
+                });
+                nextId = ancestor?.supervisorId ?? null;
+            }
+        }
         await tx.employee.update({
             where: { id },
             data: employee,
         })
 
+        if (supervisorId !== undefined && supervisorId !== existing.supervisorId) {
+            await tx.userAccessAudit.create({ data: {
+                targetUserId: existing.userId, actorUserId: user.userId,
+                previous: { supervisorId: existing.supervisorId }, current: { supervisorId },
+            } });
+        }
+
         // keep the login display name in sync
         if (employee.firstName !== undefined || employee.middleName !== undefined || employee.lastName !== undefined) {
             const name = [
                 employee.firstName ?? existing.firstName,
-                employee.middleName ?? existing.middleName,
-                employee.lastName ?? existing.lastName,
+                employee.middleName === undefined ? existing.middleName : employee.middleName,
+                employee.lastName === undefined ? existing.lastName : employee.lastName,
             ].filter(Boolean).join(" ");
 
             await tx.user.update({
@@ -128,7 +160,7 @@ const updateEmployee = async (id: string, payload: IUpdateEmployeePayload, user:
                 data: { name },
             })
         }
-    })
+    }, supervisorId ? { isolationLevel: Prisma.TransactionIsolationLevel.Serializable } : undefined)
 
     return getEmployeeById(id, user);
 }

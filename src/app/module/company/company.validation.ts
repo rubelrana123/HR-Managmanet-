@@ -20,4 +20,12 @@ const companyFields = {
 
 export const createCompanyZodSchema = z.object(companyFields)
 
-export const updateCompanyZodSchema = z.object(companyFields).partial()
+// optional contact / branding fields may be cleared with null
+export const updateCompanyZodSchema = z.object(companyFields).partial().extend({
+    logoUrl: companyFields.logoUrl.unwrap().nullable().optional(),
+    faviconUrl: companyFields.faviconUrl.unwrap().nullable().optional(),
+    address: companyFields.address.unwrap().nullable().optional(),
+    contactEmail: companyFields.contactEmail.unwrap().nullable().optional(),
+    contactNumber: companyFields.contactNumber.unwrap().nullable().optional(),
+    footerContactInfo: companyFields.footerContactInfo.unwrap().nullable().optional(),
+})

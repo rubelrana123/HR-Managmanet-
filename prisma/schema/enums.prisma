@@ -1,7 +1,6 @@
 enum Role {
   SUPER_ADMIN // platform owner — manages companies (tenants)
   ADMIN // company admin — "Admin [System]" user category
-  HR_MANAGER // HR staff — manages employees & org setup inside a company
   EMPLOYEE // app user — punches, applies for leave, views payslip
 }
 
@@ -99,6 +98,13 @@ enum RequestStatus {
 }
 
 // ───────────── Leave ─────────────
+
+// how an encashed leave day is valued (LV-7)
+enum EncashmentBasis {
+  FIXED // fixed amount per day
+  GROSS // gross salary ÷ divisor (needs payroll)
+  BASIC // basic salary ÷ divisor (needs payroll)
+}
 
 // part of the day a leave covers (half day only for single-day leave)
 enum LeaveDayType {
